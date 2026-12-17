@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ablauf der Replikation</title>
+<style>
+:root{
+  --accent:#e8682a; --accent-dark:#b94d18; --ink:#22262b; --muted:#667079;
+  --bg:#f7f5f2; --card:#ffffff; --line:#e2ddd6;
+  --ok:#2f7a57; --ok-bg:#e4f1ea; --no:#a8463b; --no-bg:#f6e8e5;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.45;font-size:16px}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px 20px 6px;max-width:1480px;margin:0 auto}
+header h1{font-size:1.25rem;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:.9rem}
+main{max-width:1480px;margin:0 auto;padding:8px 20px 28px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(320px,1fr);gap:18px;align-items:start}
+@media (max-width:1000px){main{grid-template-columns:1fr;padding:8px 12px 24px}header{padding:12px 12px 4px}}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:sticky;top:8px}
+@media (max-width:1000px){.stage{position:static}}
+.view{position:relative;width:100%;aspect-ratio:16/9;background:#071a2c;cursor:pointer;overflow:hidden}
+.view svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.view text{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;user-select:none}
+.controls{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;min-height:40px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover:not(:disabled){background:var(--accent-dark);border-color:var(--accent-dark)}
+.btn.small{padding:6px 10px;min-height:36px;font-size:.9rem}
+#play{min-width:92px}
+.time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9rem;white-space:nowrap}
+.bar{position:relative;flex:1;height:28px;cursor:pointer;touch-action:none}
+.bar .track{position:absolute;left:0;right:0;top:11px;height:6px;border-radius:3px;background:#e9e4dd}
+.bar .fill{position:absolute;left:0;top:11px;height:6px;border-radius:3px;background:var(--accent);width:0}
+.bar .mark{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:2px solid var(--accent);background:#fff;padding:0}
+.bar .mark.done{background:var(--ok);border-color:var(--ok)}
+.bar .mark.part{background:#e2b23c;border-color:#c99a26}
+.bar .mark.current{box-shadow:0 0 0 4px rgba(232,104,42,.25)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-height:220px}
+.panel h2{font-size:1.02rem;margin:0 0 2px}
+.kicker{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+.q{font-weight:600;margin:6px 0 10px}
+.hint{color:var(--muted);font-size:.9rem;margin:-4px 0 10px}
+.opts{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:0;border:0}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;background:#fff}
+.opt:hover{border-color:var(--accent)}
+.opt input{margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}
+.opt.locked{cursor:default}
+.opt.locked:hover{border-color:var(--line)}
+.opt.right{border-color:var(--ok);background:var(--ok-bg)}
+.opt.wrong{border-color:var(--no);background:var(--no-bg)}
+.opt.missed{border-color:var(--ok);border-style:dashed}
+.opt .fb{display:block;font-size:.88rem;color:var(--muted);margin-top:4px}
+.opt .tag{font-size:.78rem;font-weight:600;margin-left:6px;white-space:nowrap}
+.opt.right .tag,.opt.missed .tag{color:var(--ok)}
+.opt.wrong .tag{color:var(--no)}
+.cloze{line-height:2.3;margin:0 0 12px}
+.cloze input{font:inherit;width:9.5em;max-width:60vw;padding:4px 8px;border:1px solid #bdb6ad;border-radius:6px;background:#fff}
+.cloze input.right{border-color:var(--ok);background:var(--ok-bg)}
+.cloze input.wrong{border-color:var(--no);background:var(--no-bg)}
+.cloze .sol{color:var(--ok);font-weight:600;font-size:.9rem;margin-left:4px}
+.explain{border-left:3px solid var(--accent);background:#fbf3ee;padding:8px 12px;border-radius:0 8px 8px 0;font-size:.93rem;margin:0 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.score{margin-left:auto;font-size:.9rem;color:var(--muted)}
+.list{list-style:none;margin:10px 0 14px;padding:0;font-size:.93rem}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.list li button{background:none;border:0;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--line)}
+.big{font-size:1.6rem;font-weight:650;margin:4px 0 2px}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ablauf der Replikation</h1>
+  <span class="sub">Molekulare Genetik · Animation mit Fragestopps</span>
+</header>
+<main>
+  <section class="stage">
+    <div class="view" id="view"></div>
+    <div class="controls">
+      <button class="btn primary" id="play">Start</button>
+      <div class="bar" id="bar" aria-label="Zeitleiste"><div class="track"></div><div class="fill" id="fill"></div></div>
+      <span class="time" id="time">0:00 / 0:00</span>
+      <button class="btn small" id="speed" title="Abspielgeschwindigkeit">1×</button>
+    </div>
+  </section>
+  <section class="panel" id="panel" aria-live="polite"></section>
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Inhalte: Stopps und Fragen. Zeit t in Sekunden.
+   Typen: single (eine richtige Antwort), multi (mehrere), cloze (Lückentext).
+   Lücken: [[Lösung|Variante|Variante]]
+------------------------------------------------------------------ */
+const STOPS = [
+ { t:7.1, title:"Beginn der Replikation", items:[
+   { type:"cloze", q:"Ergänze die fehlenden Wörter.",
+     text:"Die Replikation beginnt am gelb hinterlegten [[Replikationsursprung|Ursprung|Origin]]. Dort werden die beiden Stränge getrennt. Es entstehen zwei [[Replikationsgabeln|Replikationsgabel|Gabeln]], die in entgegengesetzte Richtungen wandern.",
+     explain:"Ab jetzt zeigt die Animation die rechte der beiden Gabeln aus der Nähe. An der linken läuft spiegelbildlich dasselbe ab." }
+ ]},
+ { t:13, title:"Trennen der Stränge", items:[
+   { type:"cloze", q:"Ergänze die fehlenden Wörter.",
+     text:"Das rot dargestellte Enzym [[Helicase|Helikase]] trennt die beiden Stränge. Dazu löst es die [[Wasserstoffbrücken|Wasserstoffbrückenbindungen|Wasserstoffbrücke|H-Brücken|Wasserstoffbruecken]] zwischen den komplementären Basen." }
+ ]},
+ { t:18.6, title:"Primer", items:[
+   { type:"single", q:"Die orange dargestellte Primase hat ein kurzes Stück aus vier Nukleotiden gebildet, den Primer. Woraus besteht er?",
+     options:[
+       {t:"Aus RNA-Nukleotiden, erkennbar an der Base U.", ok:true, fb:"Der Primer ist ein kurzes Stück RNA. Sein Rückgrat ist deshalb anders gefärbt als jenes der DNA."},
+       {t:"Aus DNA-Nukleotiden wie der übrige neue Strang.", fb:"Im Primer steht U statt T. Er besteht aus RNA-Nukleotiden."},
+       {t:"Aus Aminosäuren.", fb:"Aminosäuren sind die Bausteine der Proteine, nicht der Nukleinsäuren."},
+       {t:"Aus Nukleotiden, die aus dem Matrizenstrang herausgelöst wurden.", fb:"Der Matrizenstrang bleibt vollständig erhalten. Der Primer wird aus freien Nukleotiden neu gebildet."}
+     ]},
+   { type:"single", q:"Wozu braucht es den Primer?",
+     options:[
+       {t:"Die DNA-Polymerase kann Nukleotide nur an ein bereits vorhandenes 3'-Ende anfügen.", ok:true, fb:"Die DNA-Polymerase kann einen Strang verlängern, aber nicht von Grund auf beginnen."},
+       {t:"Er markiert die Stelle, an der die Helicase die Stränge trennt.", fb:"Die Helicase arbeitet an der Gabel, unabhängig vom Primer."},
+       {t:"Er verhindert, dass sich die beiden Matrizenstränge wieder paaren.", fb:"Der Primer ist dafür viel zu kurz. Seine Aufgabe ist es, ein freies 3'-Ende zu liefern."},
+       {t:"Er liefert die Energie für die DNA-Polymerase.", fb:"Die Energie stammt aus den Nukleotiden, die angefügt werden."}
+     ]}
+ ]},
+ { t:24.5, title:"Nächstes Nukleotid", items:[
+   { type:"single", q:"Die nächste freie Base der Matrize ist A. Welches Nukleotid fügt die hellblau dargestellte DNA-Polymerase an?",
+     options:[
+       {t:"T", ok:true, fb:"A paart mit T. In der DNA steht Thymin, nicht Uracil."},
+       {t:"U", fb:"Uracil kommt nur in RNA-Nukleotiden vor, zum Beispiel im Primer."},
+       {t:"A", fb:"A paart nicht mit A. Die Formen der beiden Basen passen nicht zusammen."},
+       {t:"C", fb:"C paart mit G."}
+     ]}
+ ]},
+ { t:26.6, title:"Richtung", items:[
+   { type:"cloze", q:"Ergänze die fehlenden Angaben.",
+     hint:"Die Enden des neuen Strangs sind noch nicht beschriftet. Leite sie aus der Beschriftung der Matrize am Bildrand ab.",
+     text:"Die DNA-Polymerase fügt neue Nukleotide immer am [[3'|3]]-Ende an. Der neue Strang wächst also von [[5'|5]] nach [[3'|3]] und verläuft [[antiparallel|gegenläufig|entgegengesetzt]] zur Matrize.",
+     explain:"Die Enden der neuen Stränge sind in den nächsten Sekunden im Rückgrat mit 5' und 3' bezeichnet." }
+ ]},
+ { t:33.6, title:"Zweiter Matrizenstrang", items:[
+   { type:"single", q:"Am unteren Matrizenstrang setzt die Primase den Primer nahe der Gabel, und die DNA-Polymerase arbeitet von der Gabel weg. Warum?",
+     options:[
+       {t:"Weil die DNA-Polymerase nur von 5' nach 3' verlängern kann und die beiden Matrizenstränge antiparallel verlaufen.", ok:true, fb:"An der einen Matrize führt diese Richtung zur Gabel hin, an der anderen von ihr weg."},
+       {t:"Weil die Helicase am unteren Strang langsamer arbeitet.", fb:"Die Helicase trennt beide Stränge gleichzeitig."},
+       {t:"Weil am unteren Strang eine andere DNA-Polymerase arbeitet, die von 3' nach 5' verlängert.", fb:"Alle DNA-Polymerasen verlängern von 5' nach 3'."},
+       {t:"Weil der untere Matrizenstrang aus anderen Nukleotiden besteht.", fb:"Beide Matrizenstränge sind gewöhnliche DNA-Stränge. Sie unterscheiden sich nur in ihrer Richtung."}
+     ]}
+ ]},
+ { t:49.6, title:"Leitstrang und Folgestrang", items:[
+   { type:"cloze", q:"Ergänze die fehlenden Wörter.",
+     text:"Der obere neue Strang entsteht durchgehend. Er heisst [[Leitstrang]]. Der untere neue Strang entsteht stückweise. Er heisst [[Folgestrang]], und seine Stücke heissen [[Okazaki-Fragmente|Okazaki-Fragment|Okazakifragmente|Okazaki Fragmente|Okazakifragment]].",
+     explain:"Die DNA-Polymerasen verlängern den Leitstrang kontinuierlich und den Folgestrang stückweise (diskontinuierlich)." }
+ ]},
+ { t:53.6, title:"Primer wird ersetzt", items:[
+   { type:"single", q:"Die DNA-Polymerase hat den Primer des älteren Fragments erreicht. Was ist dort geschehen?",
+     options:[
+       {t:"Die RNA-Nukleotide des Primers wurden durch DNA-Nukleotide ersetzt.", ok:true, fb:"So enthält der fertige Strang nur noch DNA."},
+       {t:"Der Primer bleibt als Teil des neuen DNA-Strangs erhalten.", fb:"Die RNA-Nukleotide wurden entfernt. An ihrer Stelle stehen jetzt DNA-Nukleotide mit T statt U."},
+       {t:"Die DNA-Polymerase hat den Primer übersprungen.", fb:"Dann bliebe RNA im neuen Strang zurück."},
+       {t:"Der Primer wurde an das andere Ende des Fragments verschoben.", fb:"Die Nukleotide des Primers lösen sich ab und werden nicht wieder eingebaut."}
+     ]}
+ ]},
+ { t:57.8, title:"Verknüpfen", items:[
+   { type:"cloze", q:"Ergänze das fehlende Wort.",
+     text:"Zwischen den beiden Fragmenten blieb eine offene Stelle im Rückgrat. Das gelb dargestellte Enzym [[Ligase]] verknüpft die Fragmente zu einem durchgehenden Strang." }
+ ]},
+ { t:81, title:"Ergebnis", items:[
+   { type:"single", q:"Wie sind die beiden entstandenen DNA-Doppelstränge zusammengesetzt?",
+     options:[
+       {t:"Jeder besteht aus einem alten und einem neuen Strang.", ok:true, fb:"Jeder alte Strang hat als Matrize für einen neuen gedient."},
+       {t:"Einer besteht aus den zwei alten, der andere aus zwei neuen Strängen.", fb:"Die beiden alten Stränge wurden getrennt und liegen jetzt in verschiedenen Doppelsträngen."},
+       {t:"In jedem Strang wechseln sich alte und neue Abschnitte ab.", fb:"Jeder Strang ist entweder durchgehend alt oder durchgehend neu."},
+       {t:"Beide bestehen nur aus neuen Strängen.", fb:"Die alten Stränge bleiben erhalten."}
+     ]},
+   { type:"cloze", q:"Ergänze das fehlende Wort.",
+     text:"Diese Art der Verdopplung heisst [[semikonservativ|semikonservative|semi-konservativ]]." }
+ ]},
+ { t:82.2, title:"Anwendung", items:[
+   { type:"single", q:"Ein Matrizenstrang lautet 5' TTGGCA 3'. Wie lautet der dazu neu gebildete Strang?",
+     options:[
+       {t:"3' AACCGT 5'", ok:true, fb:"Komplementär und antiparallel zur Matrize."},
+       {t:"5' AACCGT 3'", fb:"Die Basen stimmen, die Richtung nicht. Der neue Strang verläuft antiparallel zur Matrize."},
+       {t:"3' AACCGU 5'", fb:"U kommt nur in RNA vor. In der DNA paart A mit T."},
+       {t:"3' TTGGCA 5'", fb:"Das ist dieselbe Basenfolge wie die Matrize, nicht die komplementäre."}
+     ]}
+ ]}
+];
+
+/* ------------------------------------------------------------------ */
+const $ = s => document.querySelector(s);
+class Clock{
+  constructor(d){ this.duration=d; this._t=0; this.paused=true; this.ended=false; this.playbackRate=1; this._h={}; }
+  get currentTime(){ return this._t; }
+  set currentTime(x){ this._t=Math.max(0,Math.min(this.duration,x)); this.ended=false; }
+  play(){ if(this._t>=this.duration) this._t=0; if(this.paused){ this.paused=false; this.ended=false; this._emit("play"); } }
+  pause(){ if(!this.paused){ this.paused=true; this._emit("pause"); } }
+  step(dt){ if(this.paused) return; this._t+=dt*this.playbackRate; if(this._t>=this.duration){ this._t=this.duration; this.paused=true; this.ended=true; this._emit("pause"); this._emit("ended"); } }
+  addEventListener(n,f){ (this._h[n]=this._h[n]||[]).push(f); }
+  _emit(n){ (this._h[n]||[]).forEach(f=>f()); }
+}
+const v = new Clock(83);
+const panel = $("#panel"), bar = $("#bar"), fill = $("#fill"),
+      playBtn = $("#play"), timeEl = $("#time"), speedBtn = $("#speed");
+
+STOPS.forEach((s,i)=>{ s.i=i; s.state="open"; s.points=0;
+  s.max = s.items.reduce((a,it)=>a+maxOf(it),0); });
+const TOTAL = STOPS.reduce((a,s)=>a+s.max,0);
+
+let cur = null;        // aktuell offener Stopp
+let itemIdx = 0;       // Teilfrage im Stopp
+let floorT = 0;        // Stopps vor dieser Zeit werden nicht mehr ausgelöst
+let replayTo = null;   // Zielzeit beim erneuten Ansehen einer Szene
+let finished = false;
+
+function maxOf(it){
+  if(it.type==="cloze") return (it.text.match(/\[\[/g)||[]).length;
+  if(it.type==="multi") return it.options.filter(o=>o.ok).length;
+  return 1;
+}
+function fmt(t){ t=Math.max(0,Math.floor(t)); return Math.floor(t/60)+":"+String(t%60).padStart(2,"0"); }
+function esc(s){ return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function norm(s){ return s.toLowerCase().replace(/ß/g,"ss").replace(/['’′´`‘]/g,"").replace(/[\s\-–]+/g,"").trim(); }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function earned(){ return STOPS.reduce((a,s)=>a+s.points,0); }
+
+/* ---------- Zeitleiste ---------- */
+function buildMarks(){
+  bar.querySelectorAll(".mark").forEach(m=>m.remove());
+  const d = v.duration;
+  STOPS.forEach(s=>{
+    const m = document.createElement("button");
+    m.className = "mark"; m.style.left = (Math.min(s.t,d)/d*100)+"%";
+    m.title = "Stopp "+(s.i+1)+": "+s.title;
+    m.setAttribute("aria-label", m.title);
+    m.addEventListener("click", e=>{ e.stopPropagation(); gotoStop(s); });
+    m.addEventListener("pointerdown", e=>e.stopPropagation());
+    s.mark = m; bar.appendChild(m);
+  });
+  paintMarks();
+}
+function paintMarks(){
+  STOPS.forEach(s=>{ if(!s.mark) return;
+    s.mark.classList.toggle("done", s.state==="done" && s.points===s.max);
+    s.mark.classList.toggle("part", s.state==="done" && s.points<s.max);
+    s.mark.classList.toggle("current", cur===s);
+  });
+}
+function paintTime(){
+  const d = v.duration || 0;
+  fill.style.width = d ? (v.currentTime/d*100)+"%" : "0";
+  timeEl.textContent = fmt(v.currentTime)+" / "+fmt(d);
+}
+function seekFromPointer(e){
+  const r = bar.getBoundingClientRect();
+  const x = Math.min(Math.max(e.clientX-r.left,0),r.width);
+  const t = x/r.width*(v.duration||0);
+  if(cur){ closeStop(false); }
+  replayTo = null; finished = false;
+  v.currentTime = t; floorT = t; paintTime(); idle();
+}
+let dragging=false;
+bar.addEventListener("pointerdown", e=>{ dragging=true; bar.setPointerCapture(e.pointerId); seekFromPointer(e); });
+bar.addEventListener("pointermove", e=>{ if(dragging) seekFromPointer(e); });
+bar.addEventListener("pointerup", ()=>{ dragging=false; });
+
+/* ---------- Wiedergabe ---------- */
+function setPlayLabel(){
+  playBtn.textContent = v.paused ? (v.currentTime>0.05 && !v.ended ? "Weiter" : "Start") : "Pause";
+  playBtn.disabled = !!cur && replayTo===null;
+}
+playBtn.addEventListener("click", ()=>{
+  if(cur) return;
+  if(v.ended || finished && v.currentTime >= (v.duration||0)-0.3){ v.currentTime=0; floorT=0; finished=false; idle(); }
+  v.paused ? v.play() : v.pause();
+});
+$("#view").addEventListener("click", ()=>playBtn.click());
+v.addEventListener("play", setPlayLabel);
+v.addEventListener("pause", setPlayLabel);
+
+const speeds=[1,0.75,0.5,1.5]; let sp=0;
+speedBtn.addEventListener("click", ()=>{ sp=(sp+1)%speeds.length; v.playbackRate=speeds[sp]; speedBtn.textContent=String(speeds[sp]).replace(".",".")+"×"; });
+
+function nextPending(){ return STOPS.find(s=>s.state==="open" && s.t>=floorT-0.02); }
+let lastNow=0;
+function tick(now){
+  const dt=Math.min(.1,Math.max(0,((now||0)-lastNow)/1000)); lastNow=now||0;
+  v.step(dt);
+  paintTime();
+  if(!v.paused){
+    if(replayTo!==null){
+      if(v.currentTime>=replayTo){ v.pause(); v.currentTime=replayTo; replayTo=null; setPlayLabel(); }
+    } else if(!cur){
+      const s = nextPending();
+      if(s && v.currentTime >= Math.min(s.t,(v.duration||999)-0.15)){ v.pause(); v.currentTime = Math.min(s.t,(v.duration||999)-0.05); openStop(s); }
+    }
+  }
+  render(v.currentTime);
+  requestAnimationFrame(tick);
+}
+v.addEventListener("ended", ()=>{
+  if(cur) return;
+  const s = STOPS.find(s=>s.state==="open" && s.t>=floorT-0.02);
+  if(s) openStop(s); else summary();
+});
+
+function gotoStop(s){
+  if(cur) closeStop(false);
+  replayTo=null; finished=false;
+  v.pause(); v.currentTime = Math.min(s.t,(v.duration||999)-0.05);
+  s.state="open"; s.points=0;
+  openStop(s);
+}
+function openStop(s){ cur=s; itemIdx=0; s.points=0; s.got=[]; renderItem(); paintMarks(); setPlayLabel(); }
+function closeStop(done){
+  if(!cur) return;
+  if(done){ cur.state="done"; floorT=Math.max(floorT,cur.t+0.02); } else { cur.state="open"; cur.points=0; }
+  cur=null; paintMarks(); setPlayLabel();
+}
+function replayScene(){
+  const s=cur; if(!s) return;
+  const prev = STOPS[s.i-1];
+  const from = Math.max(prev?prev.t:0, s.t-12);
+  replayTo = s.t; v.currentTime=from; v.play(); setPlayLabel();
+}
+
+/* ---------- Panel ---------- */
+function idle(){
+  if(cur) return;
+  const done = STOPS.filter(s=>s.state==="done").length;
+  panel.innerHTML =
+    '<h2>So funktioniert es</h2>'+
+    '<p class="kicker">'+STOPS.length+' Stopps · '+TOTAL+' Punkte</p>'+
+    '<p>Die Animation hält an den markierten Stellen an. Beantworte die Frage und setze die Animation danach fort. Über die Punkte auf der Zeitleiste gelangst du direkt zu einem Stopp.</p>'+
+    (done? '<p class="muted">Bisher: '+done+' von '+STOPS.length+' Stopps bearbeitet, '+earned()+' Punkte.</p>':'')+
+    (done===STOPS.length? '<div class="row"><button class="btn" id="toSum">Auswertung anzeigen</button></div>':'');
+  const b=$("#toSum"); if(b) b.onclick=summary;
+}
+
+function renderItem(){
+  const s=cur, it=s.items[itemIdx];
+  const part = s.items.length>1 ? ' · Frage '+(itemIdx+1)+' von '+s.items.length : '';
+  let h = '<h2>Stopp '+(s.i+1)+': '+esc(s.title)+'</h2><p class="kicker">'+fmt(s.t)+part+'</p>';
+  h += '<p class="q">'+esc(it.q)+'</p>';
+  if(it.hint) h += '<p class="hint">'+esc(it.hint)+'</p>';
+  if(it.type==="cloze"){
+    let k=0;
+    it._sol=[];
+    const body = esc(it.text).replace(/\[\[(.+?)\]\]/g,(m,g)=>{ it._sol.push(g.split("|")); return '<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-k="'+(k++)+'" aria-label="Lücke '+k+'"><span class="sol" data-s="'+(k-1)+'"></span>'; });
+    h += '<p class="cloze">'+body+'</p>';
+  } else {
+    it._order = shuffle(it.options.map((o,i)=>i));
+    const typ = it.type==="multi" ? "checkbox":"radio";
+    h += '<fieldset class="opts">'+it._order.map(i=>
+      '<label class="opt" data-i="'+i+'"><input type="'+typ+'" name="o" value="'+i+'"><span><span class="txt">'+esc(it.options[i].t)+'</span></span></label>').join("")+'</fieldset>';
+  }
+  h += '<div id="explain"></div>';
+  h += '<div class="row"><button class="btn primary" id="check">Überprüfen</button>'+
+       '<button class="btn" id="again">Szene nochmals ansehen</button>'+
+       '<span class="score" id="pts"></span></div>';
+  panel.innerHTML = h;
+  $("#check").onclick = ()=>check(it);
+  $("#again").onclick = replayScene;
+  const first = panel.querySelector(".cloze input"); if(first) first.focus({preventScroll:true});
+  panel.querySelectorAll(".cloze input").forEach(inp=>inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ const c=$("#check"); if(c) c.click(); }}));
+}
+
+function check(it){
+  let pts=0; const max=maxOf(it);
+  if(it.type==="cloze"){
+    const inputs=[...panel.querySelectorAll(".cloze input")];
+    if(inputs.some(i=>!i.value.trim())){ $("#pts").textContent="Bitte alle Lücken ausfüllen."; return; }
+    inputs.forEach((inp,k)=>{
+      const ok = it._sol[k].some(a=>norm(a)===norm(inp.value));
+      inp.classList.toggle("right",ok); inp.classList.toggle("wrong",!ok);
+      if(ok) pts++;
+    });
+    it._tries=(it._tries||0)+1;
+    if(pts<max && it._tries<2){
+      $("#pts").textContent = pts+" von "+max+" richtig. Versuche es noch einmal.";
+      inputs.filter(i=>i.classList.contains("wrong")).forEach(i=>{ i.addEventListener("input",()=>i.classList.remove("wrong"),{once:true}); });
+      return;
+    }
+    inputs.forEach((inp,k)=>{ inp.readOnly=true; if(inp.classList.contains("wrong")) panel.querySelector('[data-s="'+k+'"]').textContent = it._sol[k][0]; });
+    it._tries=0;
+  } else {
+    const chosen=[...panel.querySelectorAll('.opts input:checked')].map(i=>+i.value);
+    if(!chosen.length){ $("#pts").textContent="Bitte eine Auswahl treffen."; return; }
+    let good=0,bad=0;
+    panel.querySelectorAll(".opt").forEach(l=>{
+      const i=+l.dataset.i, o=it.options[i], sel=chosen.includes(i);
+      l.classList.add("locked"); l.querySelector("input").disabled=true;
+      let tag="";
+      if(sel && o.ok){ l.classList.add("right"); tag="richtig"; good++; }
+      else if(sel && !o.ok){ l.classList.add("wrong"); tag="falsch"; bad++; }
+      else if(!sel && o.ok){ l.classList.add("missed"); tag="wäre richtig"; }
+      const span=l.querySelector("span");
+      if(tag) span.querySelector(".txt").insertAdjacentHTML("afterend",'<span class="tag">'+tag+'</span>');
+      if(o.fb && (sel || o.ok)) span.insertAdjacentHTML("beforeend",'<span class="fb">'+esc(o.fb)+'</span>');
+    });
+    pts = it.type==="multi" ? Math.max(0,good-bad) : (good&&!bad?1:0);
+  }
+  cur.points += pts;
+  if(it.explain) $("#explain").innerHTML='<p class="explain">'+esc(it.explain)+'</p>';
+  $("#pts").textContent = pts+" von "+max+(max===1?" Punkt":" Punkten");
+  const c=$("#check");
+  const last = itemIdx===cur.items.length-1;
+  const lastStop = last && cur.i===STOPS.length-1;
+  c.textContent = !last ? "Nächste Frage" : (lastStop ? "Zur Auswertung" : "Weiter");
+  c.onclick = ()=>{
+    if(!last){ itemIdx++; renderItem(); return; }
+    const wasLast = lastStop;
+    closeStop(true);
+    if(wasLast || (v.duration && v.currentTime>=v.duration-0.3)){ summary(); }
+    else { idle(); v.play(); }
+  };
+  c.focus({preventScroll:true});
+}
+
+function summary(){
+  finished=true;
+  const pts=earned();
+  let h='<h2>Auswertung</h2><p class="big">'+pts+' von '+TOTAL+' Punkten</p>'+
+        '<p class="kicker">Über die Titel gelangst du nochmals zum jeweiligen Stopp.</p><ul class="list">';
+  STOPS.forEach(s=>{ h+='<li><button data-i="'+s.i+'">'+(s.i+1)+'. '+esc(s.title)+'</button><span>'+(s.state==="done"? s.points+' / '+s.max : 'offen')+'</span></li>'; });
+  h+='</ul><div class="row"><button class="btn primary" id="restart">Von vorne beginnen</button></div>';
+  panel.innerHTML=h;
+  panel.querySelectorAll(".list button").forEach(b=>b.onclick=()=>gotoStop(STOPS[+b.dataset.i]));
+  $("#restart").onclick=()=>{ STOPS.forEach(s=>{s.state="open";s.points=0;}); floorT=0; finished=false; cur=null; v.currentTime=0; paintMarks(); idle(); setPlayLabel(); };
+  setPlayLabel();
+}
+
+/* ------------------------------------------------------------------
+   Szene: Replikation als SVG-Animation. Jeder Zustand ist eine reine
+   Funktion der Zeit t (Sekunden), deshalb lässt sich frei spulen.
+   Beide Gabeln laufen spiegelbildlich; die Kamera folgt der rechten.
+------------------------------------------------------------------ */
+const BW = 26, BL = 40, BD = 7;
+const BCOL = {A:"#f19fc1",U:"#8fc796",T:"#5fae72",G:"#83d0f0",C:"#fff59a"};
+const C_OLD = ["#ece5d6","#7d7566"], C_NEW = ["#b9a3e0","#5a4390"], C_RNA = ["#e58a7b","#8f4038"];
+// unterer Elternstrang 5' links; rechts vom Ursprung steht die Sequenz aus Aufgabe 3 des Dossiers
+const BOT = "GCATCAGGCTAACGTACGATCCTGAGTCAAGCTA" + "TTGGCACGTCGTAAT" + "GCAGGATCCGTTAGCATGA";
+const cD = {A:"T",T:"A",G:"C",C:"G"};
+const TOP = [...BOT].map(b=>cD[b]).join("");             // oberer Elternstrang, 3' links
+const N = BOT.length, O = 34;                             // Replikationsursprung zwischen O-1 und O
+const XD = 110, xOf = i => XD + i*BW + BW/2;
+const YT = 250, YC = YT + 2*BL - BD, PAIR = 2*BL - BD, TR = 260;
+const DUR_RP = 83;
+const clamp01 = x => x<0?0:x>1?1:x;
+const ease = x => { x=clamp01(x); return x*x*(3-2*x); };
+const lerp = (a,b,f) => a+(b-a)*f;
+function kf(t, K, lin){ if(t<=K[0][0]) return K[0][1]; for(let i=1;i<K.length;i++){ if(t<=K[i][0]){ const f=(t-K[i-1][0])/(K[i][0]-K[i-1][0]); return lerp(K[i-1][1],K[i][1],lin?f:ease(f)); } } return K[K.length-1][1]; }
+const hash = (k,s) => { const v=Math.sin(k*12.9898+s*78.233)*43758.5453; return v-Math.floor(v); };
+const NS = "http://www.w3.org/2000/svg";
+const view = document.getElementById("view");
+const W0 = 2060, X0C = (xOf(0)+xOf(N-1))/2, YMID = (YT+YC)/2;
+
+/* ---------- Zeitplan ---------- */
+// Lage der rechten Gabel als Basenindex (links davon getrennt); die linke Gabel ist das Spiegelbild
+const forkR = t => kf(t,[[3,O],[7,O+7],[10,O+7],[16,O+14],[24.5,O+21],[24.5+26/.67,O+47]],true);
+// je Position der neuen Stränge: rna = Zeitpunkt Primer-Nukleotid, dna = Zeitpunkt DNA-Nukleotid, gone = Primer entfernt
+const nTop = [...Array(N)].map(()=>({})), nBot = [...Array(N)].map(()=>({}));
+const seqT = (arr, idx, t0, dt, key) => idx.forEach((i,k)=>{ arr[i][key]=t0+k*dt; });
+const rng = (a,b) => { const o=[]; if(a<=b) for(let i=a;i<=b;i++) o.push(i); else for(let i=a;i>=b;i--) o.push(i); return o; };
+const jobsPol=[], jobsPrim=[], jobsLig=[], nicks=[];
+function polJob(s, arr, parts){ const steps=[]; parts.forEach(p=>p[0].forEach((i,k)=>{ arr[i].dna=p[1]+k*p[2]; steps.push([i,p[1]+k*p[2]]); })); jobsPol.push({s,steps}); }
+function primJob(s, arr, idx, t0){ seqT(arr,idx,t0,.5,"rna"); jobsPrim.push({s,steps:idx.map((i,k)=>[i,t0+k*.5])}); }
+// rechte Seite: Leitstrang am oberen Matrizenstrang
+primJob("top", nTop, rng(O,O+3), 16.5);
+{ const steps=[]; let prev=0;
+  rng(O+4,N-1).forEach(j=>{ let T;
+    if(j<=O+7) T=20.7+(j-O-4)*1.2; else if(j===O+8) T=25.6; else if(j===O+9) T=26.4;
+    else T=Math.max(prev+.5, 24.5+(j+12-(O+21))/.67);
+    nTop[j].dna=T; prev=T; steps.push([j,T]); });
+  jobsPol.push({s:"top",steps}); }
+// rechte Seite: Folgestrang am unteren Matrizenstrang in drei Okazaki-Fragmenten
+primJob("bot", nBot, rng(O+10,O+7), 27.5);
+polJob("bot", nBot, [[rng(O+6,O), 31.2, .7]]);
+primJob("bot", nBot, rng(O+21,O+18), 43);
+polJob("bot", nBot, [[rng(O+17,O+11), 45.6, .6],[rng(O+10,O+7), 50.6, .8]]);
+primJob("bot", nBot, rng(N-1,N-4), 61);
+polJob("bot", nBot, [[rng(N-5,O+22), 63.3, .5],[rng(O+21,O+18), 67.4, .6]]);
+// der letzte Primer am Strangende löst sich ab und kann nicht ersetzt werden (Endproblem, Telomere)
+rng(N-1,N-4).forEach((i,k)=>{ nBot[i].gone=73+k*.3; });
+nicks.push({s:"bot",k:O+6,seal:56},{s:"bot",k:O+17,seal:71.3});
+// Beschriftung 5'/3': je Fragment das 5'-Ende (Primeranfang) und die Schritte, mit denen das 3'-Ende wandert
+const labFr = [];
+  labFr.push({s:"top", i5:O, steps:rng(O,O+3).map(i=>[i,nTop[i].rna]).concat(rng(O+4,N-1).map(i=>[i,nTop[i].dna])), keep:true});
+  labFr.push({s:"bot", i5:O+10, steps:rng(O+10,O+7).map(i=>[i,nBot[i].rna]).concat(rng(O+6,O).map(i=>[i,nBot[i].dna]))});
+  labFr.push({s:"bot", i5:O+21, steps:rng(O+21,O+18).map(i=>[i,nBot[i].rna]).concat(rng(O+17,O+7).map(i=>[i,nBot[i].dna]))});
+  labFr.push({s:"bot", i5:N-1, steps:rng(N-1,N-4).map(i=>[i,nBot[i].rna]).concat(rng(N-5,O+18).map(i=>[i,nBot[i].dna]))});
+// Spiegelung auf die linke Seite (Index i -> N-1-i, oberer und unterer Strang vertauscht)
+const mir = i => N-1-i, other = s => s==="top"?"bot":"top";
+for(let i=O;i<N;i++){ Object.assign(nBot[mir(i)], nTop[i]); const tmp=Object.assign({}, nBot[i]); nTop[mir(i)] = tmp; }
+const mirJob = j => ({s:other(j.s), steps:j.steps.map(p=>[mir(p[0]),p[1]])});
+[jobsPol,jobsPrim].forEach(L=>{ const n=L.length; for(let k=0;k<n;k++) L.push(mirJob(L[k])); });
+nicks.slice().forEach(n=>nicks.push({s:other(n.s),k:N-2-n.k,seal:n.seal}));
+labFr.slice().forEach(f=>labFr.push({s:other(f.s), i5:mir(f.i5), steps:f.steps.map(p=>[mir(p[0]),p[1]]), keep:f.keep}));
+// am Ursprung: die Primer der beiden Leitstränge werden vom benachbarten Fragment her ersetzt
+polJob("bot", nBot, [[rng(O-1,O-4), 58, .6]]);
+polJob("top", nTop, [[rng(O,O+3), 58, .6]]);
+nicks.push({s:"bot",k:O-1,seal:61},{s:"top",k:O-1,seal:61});
+nicks.forEach(n=>jobsLig.push(n));
+const T_LAB0 = 27, T_FIN = 76;      // ab T_LAB0 sind die Enden der neuen Stränge beschriftet, ab T_FIN gross für das Schlussbild     // Enden der neuen Stränge beschriftet (nach dem Stopp zur Richtung)
+// Hintergrund in Weltkoordinaten: er bewegt sich mit der Kamerafahrt mit, die Stränge ruhen also im Bild der Zelle
+function bokeh(x0,y0,x1,y1,seed){
+  let d=`<defs><radialGradient id="bkA"><stop offset="0" stop-color="#3f86b3" stop-opacity=".2"/><stop offset=".5" stop-color="#3f86b3" stop-opacity=".12"/><stop offset="1" stop-color="#3f86b3" stop-opacity="0"/></radialGradient><radialGradient id="bkB"><stop offset="0" stop-color="#2c9a93" stop-opacity=".2"/><stop offset=".5" stop-color="#2c9a93" stop-opacity=".12"/><stop offset="1" stop-color="#2c9a93" stop-opacity="0"/></radialGradient></defs><g aria-hidden="true">`;
+  let r=seed; const rnd=()=>{ r=(r*16807)%2147483647; return r/2147483647; };
+  const n=Math.round((x1-x0)*(y1-y0)/810000*26);
+  for(let i=0;i<n;i++){ const x=x0+rnd()*(x1-x0), y=y0+rnd()*(y1-y0), rr=32+rnd()*78; d+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${rr.toFixed(0)}" fill="url(#${rnd()>.5?"bkA":"bkB"})" opacity="${(.45+rnd()*.55).toFixed(2)}"/>`; }
+  for(let i=0;i<n*1.5;i++){ const x=x0+rnd()*(x1-x0), y=y0+rnd()*(y1-y0); d+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(1+rnd()*2.5).toFixed(1)}" fill="#bfe3ff" opacity="${(.15+rnd()*.3).toFixed(2)}"/>`; }
+  return d+`</g>`;
+}
+function bgSVG(){
+  return `<svg xmlns="${NS}" viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#17486b"/><stop offset=".55" stop-color="#0d2c47"/><stop offset="1" stop-color="#071a2c"/></radialGradient></defs><rect width="1200" height="675" fill="url(#bg)"/></svg>`;
+}
+/* ---------- Zeichnen ---------- */
+// Basensymbol lokal: Rückgratkante bei y=0, Base zeigt nach -y. A und G vorgewölbt, T/U und C vertieft.
+function baseD(b){ const w=BW-4, x=-w/2, r=w/2, yt=-BL, convex=(b==="A"||b==="G"), round=(b==="G"||b==="C");
+  return convex ? (round ? `M${x} 3V${yt+BD}A${w/2} ${BD} 0 0 1 ${r} ${yt+BD}V3Z` : `M${x} 3V${yt+BD}L0 ${yt}L${r} ${yt+BD}V3Z`)
+                : (round ? `M${x} 3V${yt}A${w/2} ${BD} 0 0 0 ${r} ${yt}V3Z` : `M${x} 3V${yt}L0 ${yt+BD}L${r} ${yt}V3Z`); }
+const baseSVG = b => `<path d="${baseD(b)}" fill="${BCOL[b]}" stroke="rgba(0,0,0,.35)" stroke-linejoin="round"/>`;
+const txt = b => `<text y="-9" text-anchor="middle" font-size="15" font-weight="700" fill="#16242f">${b}</text>`;
+// Nukleotid eines neuen Strangs: Base mit eigenem Rückgratstück; Kerbe (nick) markiert eine offene Stelle im Rückgrat
+function nuc(id, b, col, flip){
+  return `<g id="${id}" style="display:none">${baseSVG(b)}<rect x="-13.4" y="0" width="26.8" height="16" fill="${col[0]}"/><path d="M-13.4 0H13.4M-13.4 16H13.4" stroke="${col[1]}" stroke-width="1.2"/>`+
+         `<rect class="nk" x="${flip?-14.5:11.5}" y="-1" width="3" height="18" fill="#0d2c47" style="display:none"/>${txt(b)}</g>`;
+}
+const blobSVG = (id, rx, ry, g, st) => `<g id="${id}" opacity="0"><ellipse rx="${rx}" ry="${ry}" fill="url(#${g})" stroke="${st}"/><path d="M${-rx*.7} ${-ry*.35} Q${-rx*.5} ${-ry*.85} 0 ${-ry*.86}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="5" stroke-linecap="round"/></g>`;
+
+function buildScene(){
+  let s = `<defs>
+<linearGradient id="gDP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6fb"/><stop offset="1" stop-color="#7fb2e6"/></linearGradient>
+<linearGradient id="gHe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ee8a84"/><stop offset="1" stop-color="#c2443f"/></linearGradient>
+<linearGradient id="gPr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c27c"/><stop offset="1" stop-color="#c98a35"/></linearGradient>
+<linearGradient id="gLi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset="1" stop-color="#e2b93a"/></linearGradient>
+<radialGradient id="cOri"><stop offset="0" stop-color="#ffd034" stop-opacity="1"/><stop offset=".55" stop-color="#ffd034" stop-opacity=".78"/><stop offset=".8" stop-color="#ffd034" stop-opacity=".35"/><stop offset="1" stop-color="#ffd034" stop-opacity="0"/></radialGradient>
+</defs>` + bokeh(-500,-600,xOf(N-1)+600,1250,7);
+  // Replikationsursprung: helle farbige Wolke
+  s += `<ellipse id="rOri" cx="${xOf(O)-BW/2}" cy="${YMID}" rx="150" ry="165" fill="url(#cOri)"/>`;
+  // Enzyme hinter den Strängen
+  jobsPol.forEach((j,k)=>{ s += blobSVG("rP"+k, 70, 88, "gDP", "#3f6ea3"); });
+  jobsPrim.forEach((j,k)=>{ s += blobSVG("rQ"+k, 46, 62, "gPr", "#8a5a16"); });
+  jobsLig.forEach((j,k)=>{ s += blobSVG("rL"+k, 34, 44, "gLi", "#96761a"); });
+  const wedge = id => `<g id="${id}" opacity="0"><path d="M-250 -58 Q-268 0 -250 58 L-118 12 Q-100 0 -118 -12 Z" fill="url(#gHe)" stroke="#7c2320" stroke-width="1.2" stroke-linejoin="round"/><path d="M-240 -38 L-150 -10" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/></g>`;
+  s += wedge("rHR") + wedge("rHL");
+  // Elternstränge
+  for(let i=0;i<N;i++) s += `<g id="rT${i}">${baseSVG(TOP[i])}${txt(TOP[i])}</g>`;
+  s += `<path id="rTb" fill="none" stroke="${C_OLD[1]}" stroke-width="17.5" stroke-linecap="round" stroke-linejoin="round"/><path id="rTf" fill="none" stroke="${C_OLD[0]}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`;
+  for(let i=0;i<N;i++) s += `<g id="rB${i}">${baseSVG(BOT[i])}${txt(BOT[i])}</g>`;
+  s += `<path id="rBb" fill="none" stroke="${C_OLD[1]}" stroke-width="17.5" stroke-linecap="round" stroke-linejoin="round"/><path id="rBf" fill="none" stroke="${C_OLD[0]}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // neue Stränge: oben paart der neue Strang mit TOP (Basen wie BOT), unten mit BOT (Basen wie TOP)
+  const toR = b => b==="T"?"U":b;
+  for(let i=0;i<N;i++){
+    if(nTop[i].dna!==undefined) s += nuc("rNt"+i, BOT[i], C_NEW, false);
+    if(nTop[i].rna!==undefined) s += nuc("rRt"+i, toR(BOT[i]), C_RNA, false);
+    if(nBot[i].dna!==undefined) s += nuc("rNb"+i, TOP[i], C_NEW, true);
+    if(nBot[i].rna!==undefined) s += nuc("rRb"+i, toR(TOP[i]), C_RNA, true);
+  }
+  const lab=(id,t)=>`<text id="${id}" font-size="21" font-style="italic" fill="#eef4fa" text-anchor="middle">${t}</text>`;
+  s += lab("rE0","3'")+lab("rE1","5'")+lab("rE2","5'")+lab("rE3","3'");
+  const mlab=(id,t)=>`<text id="${id}" font-size="13" font-weight="700" font-style="italic" fill="#2a1d4d" text-anchor="middle" opacity="0">${t}</text>`;
+  labFr.forEach((f,k)=>{ s += mlab("rF"+k+"a","5'")+mlab("rF"+k+"b","3'"); });
+  s += lab("rG0","5'")+lab("rG1","3'")+lab("rG2","3'")+lab("rG3","5'");
+  view.innerHTML = bgSVG() + `<svg id="scene" xmlns="${NS}" viewBox="0 0 ${W0} ${W0*9/16}" role="img" aria-label="Animation der Replikation">${s}</svg>`;
+}
+buildScene();
+const E = id => document.getElementById(id);
+const el = { scene:E("scene"), tb:E("rTb"), tf:E("rTf"), bb:E("rBb"), bf:E("rBf"), hR:E("rHR"), hL:E("rHL"),
+  T:[...Array(N)].map((_,i)=>E("rT"+i)), B:[...Array(N)].map((_,i)=>E("rB"+i)),
+  Nt:[...Array(N)].map((_,i)=>E("rNt"+i)), Rt:[...Array(N)].map((_,i)=>E("rRt"+i)), Nb:[...Array(N)].map((_,i)=>E("rNb"+i)), Rb:[...Array(N)].map((_,i)=>E("rRb"+i)),
+  P:jobsPol.map((_,k)=>E("rP"+k)), Q:jobsPrim.map((_,k)=>E("rQ"+k)), L:jobsLig.map((_,k)=>E("rL"+k)),
+  e:[0,1,2,3].map(i=>E("rE"+i)), g:[0,1,2,3].map(i=>E("rG"+i)), fa:labFr.map((_,k)=>E("rF"+k+"a")), fb:labFr.map((_,k)=>E("rF"+k+"b")) };
+const put = (g,x,y,a) => { g.setAttribute("transform",`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${a.toFixed(2)})`); g.lastElementChild.setAttribute("transform",`rotate(${(-a).toFixed(2)} 0 -14)`); };
+// Aufenthaltsort eines Enzyms entlang seiner Arbeitsschritte
+function jobPos(j, t){ const st=j.steps; if(t<=st[0][1]) return st[0][0]; for(let k=1;k<st.length;k++){ if(t<=st[k][1]){ const a=st[k-1], b=st[k]; return lerp(a[0], b[0], ease((t-a[1])/Math.min(1,(b[1]-a[1])))*1); } } return st[st.length-1][0]; }
+const jobOp = (j, t, pre, post) => { const t0=j.steps[0][1], t1=j.steps[j.steps.length-1][1]; return clamp01((t-(t0-pre))/.6)*(1-clamp01((t-(t1+post))/.6)); };
+
+function render(t){
+  const fR = forkR(t), fL = N - fR, xFR = XD + fR*BW, xFL = XD + fL*BW;
+  const S = 95 + 30*ease((t-76)/4);
+  const sep = x => S*ease((xFR-x)/TR)*ease((x-xFL)/TR);
+  const yTop = x => YT - sep(x), yBot = x => YC + sep(x);
+  const yNT = YT - S + PAIR, yNB = YC + S - PAIR;
+  // Kamera
+  const w = kf(t,[[0,W0],[7.2,W0],[10,1000],[75,1000],[80,W0]]), h = w*9/16;
+  const z = clamp01((W0-w)/(W0-1000));
+  const cI = kf(t,[[10,O-4],[22,O-4],[24.5,O+2],[26.6,O+2],[29,O+6],[38,O+6],[42,O+14],[58,O+14],[61,O+20]]);
+  const camX = lerp(X0C, xOf(cI), z), camY = YMID + 8;
+  const vx = camX-w/2, vy = camY-h/2;
+  el.scene.setAttribute("viewBox", `${vx.toFixed(2)} ${vy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
+  E("rOri").setAttribute("opacity", (1-.6*ease((t-10)/4)).toFixed(2));
+  // Elternstränge
+  let pT="", pB="";
+  for(let i=0;i<N;i++){ const x=xOf(i), yt=yTop(x), yb=yBot(x);
+    put(el.T[i], x, yt, 180+Math.atan2(yTop(x+1)-yTop(x-1),2)*180/Math.PI);
+    put(el.B[i], x, yb, Math.atan2(yBot(x+1)-yBot(x-1),2)*180/Math.PI); }
+  for(let x=xOf(0)-24;x<=xOf(N-1)+24;x+=8){ pT+=(pT?"L":"M")+x+" "+(yTop(x)-8).toFixed(1); pB+=(pB?"L":"M")+x+" "+(yBot(x)+8).toFixed(1); }
+  el.tb.setAttribute("d",pT); el.tf.setAttribute("d",pT); el.bb.setAttribute("d",pB); el.bf.setAttribute("d",pB);
+  // Helicasen in den Gabeln
+  { const hw=(xFR-xFL)/2, sc=Math.min(1,Math.max(.45,hw/300)), op=clamp01((hw-60)/80)*(1-clamp01((fR-(N+3))/3));
+    el.hR.setAttribute("transform",`translate(${xFR.toFixed(1)} ${YMID}) scale(${sc.toFixed(3)})`); el.hR.setAttribute("opacity",op.toFixed(3));
+    el.hL.setAttribute("transform",`translate(${xFL.toFixed(1)} ${YMID}) scale(${(-sc).toFixed(3)} ${sc.toFixed(3)})`); el.hL.setAttribute("opacity",op.toFixed(3)); }
+  // neue Stränge
+  const occ = {"top":[], "bot":[]};
+  [["top",nTop,el.Nt,el.Rt,yNT,1],["bot",nBot,el.Nb,el.Rb,yNB,-1]].forEach(([nm,arr,EN,ER,yy,dir])=>{
+    const rotB = dir<0?180:0;
+    for(let i=0;i<N;i++){ const p=arr[i], x=xOf(i); let has=false;
+      const fly=(g,ta,key)=>{   // Nukleotid fliegt aus dem Raum zwischen den Tochtersträngen an seinen Platz
+        if(t<ta-.7){ g.style.display="none"; return; }
+        g.style.display="";
+        const u=ease((t-(ta-.7))/.7), hx=(hash(i,key)-.5)*90, hy=dir*(45+25*hash(i,key+1)), hr=(hash(i,key+2)-.5)*80;
+        put(g, x+hx*(1-u), yy+hy*(1-u), rotB+hr*(1-u)); g.setAttribute("opacity", clamp01((t-(ta-.7))/.25).toFixed(2)); };
+      const out=(g,tg)=>{       // Primer-Nukleotid löst sich
+        const u=ease((t-tg)/.6); if(u>=1){ g.style.display="none"; return; }
+        put(g, x, yy+dir*46*u, rotB+dir*25*u); g.setAttribute("opacity",(1-u).toFixed(2)); };
+      if(ER[i]){ const g=ER[i], te = p.dna!==undefined ? p.dna-.6 : p.gone;
+        if(te!==undefined && t>=te) out(g,te); else { fly(g,p.rna,3); if(t>=p.rna) has=true; } }
+      if(EN[i]){ fly(EN[i],p.dna,7); if(t>=p.dna) has=true; }
+      occ[nm][i]=has; }
+  });
+  // offene Stellen im Rückgrat zwischen benachbarten Fragmenten
+  nicks.forEach(n=>{ const arr=n.s==="top"?nTop:nBot, EN=n.s==="top"?el.Nt:el.Nb, ER=n.s==="top"?el.Rt:el.Rb;
+    const show = occ[n.s][n.k] && occ[n.s][n.k+1] && t<n.seal;
+    [EN[n.k],ER[n.k]].forEach(g=>{ if(g) g.querySelector(".nk").style.display = show?"":"none"; }); });
+  // Enzyme
+  const yDup = s => s==="top" ? YT-S+PAIR/2 : YC+S-PAIR/2;
+  jobsPol.forEach((j,k)=>{ const g=el.P[k], o=jobOp(j,t,1,.3); g.setAttribute("opacity",o.toFixed(3)); if(o>0) g.setAttribute("transform",`translate(${xOf(jobPos(j,t)).toFixed(1)} ${yDup(j.s)})`); });
+  jobsPrim.forEach((j,k)=>{ const g=el.Q[k], o=jobOp(j,t,.9,.3); g.setAttribute("opacity",o.toFixed(3)); if(o>0) g.setAttribute("transform",`translate(${xOf(jobPos(j,t)).toFixed(1)} ${(j.s==="top"?yNT+2:yNB-2)})`); });
+  jobsLig.forEach((n,k)=>{ const g=el.L[k], o=clamp01((t-(n.seal-2))/.6)*(1-clamp01((t-(n.seal+1))/.6)); g.setAttribute("opacity",o.toFixed(3)); if(o>0) g.setAttribute("transform",`translate(${(xOf(n.k)+BW/2).toFixed(1)} ${(n.s==="top"?yNT+8:yNB-8)})`); });
+  // Strangenden der Elternstränge am Bildrand
+  const sc=w/1000, fs=21*sc, lx=vx+24*sc, rx=vx+w-24*sc, eo=clamp01((t-.6)/1);
+  [[lx,yTop(lx)-16-12*sc],[rx,yTop(rx)-16-12*sc],[lx,yBot(lx)+16+28*sc],[rx,yBot(rx)+16+28*sc]].forEach((q,i)=>{ const L=el.e[i]; L.setAttribute("x",q[0].toFixed(1)); L.setAttribute("y",q[1].toFixed(1)); L.setAttribute("font-size",fs.toFixed(1)); L.setAttribute("opacity",eo.toFixed(2)); });
+  // Enden der neuen Stränge: je Fragment im Rückgrat, solange es gebaut wird; der Leitstrang durchgehend
+  labFr.forEach((f,k)=>{ const st=f.steps, t0=st[0][1], t1=st[st.length-1][1];
+    let o = clamp01((t-Math.max(t0,T_LAB0))/.6) * (f.keep ? 1-clamp01((t-(T_FIN-1))/1) : 1-clamp01((t-(t1+1.2))/.8));
+    let cur=f.i5; for(let j=0;j<st.length;j++){ if(t>=st[j][1]) cur=st[j][0]; else break; }
+    const y = f.s==="top" ? yNT+12.5 : yNB-3.5, A=el.fa[k], B=el.fb[k];
+    A.setAttribute("x",xOf(f.i5).toFixed(1)); A.setAttribute("y",y.toFixed(1)); A.setAttribute("opacity",(t>=t0 ? o*(f.keep ? 1-clamp01((t-57.5)/1) : 1) : 0).toFixed(2));   // am Ursprung verschwindet das 5'-Ende, sobald der Primer ersetzt wird
+    B.setAttribute("x",xOf(cur).toFixed(1)); B.setAttribute("y",y.toFixed(1)); B.setAttribute("opacity",(cur!==f.i5?o:0).toFixed(2)); });
+  // Schlussbild: beide Enden der neuen Stränge am Bildrand
+  { const go=clamp01((t-T_FIN)/1.5);
+    [[lx,yNT+16+26*sc],[rx,yNT+16+26*sc],[lx,yNB-16-10*sc],[rx,yNB-16-10*sc]].forEach((q,i)=>{ const L=el.g[i]; L.setAttribute("x",q[0].toFixed(1)); L.setAttribute("y",q[1].toFixed(1)); L.setAttribute("font-size",fs.toFixed(1)); L.setAttribute("opacity",go.toFixed(2)); }); }
+}
+
+buildMarks(); paintTime(); render(0);
+idle(); setPlayLabel(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

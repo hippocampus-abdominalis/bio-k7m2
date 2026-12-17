@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ablauf der Translation</title>
+<style>
+:root{
+  --accent:#e8682a; --accent-dark:#b94d18; --ink:#22262b; --muted:#667079;
+  --bg:#f7f5f2; --card:#ffffff; --line:#e2ddd6;
+  --ok:#2f7a57; --ok-bg:#e4f1ea; --no:#a8463b; --no-bg:#f6e8e5;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.45;font-size:16px}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px 20px 6px;max-width:1480px;margin:0 auto}
+header h1{font-size:1.25rem;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:.9rem}
+main{max-width:1480px;margin:0 auto;padding:8px 20px 28px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(320px,1fr);gap:18px;align-items:start}
+@media (max-width:1000px){main{grid-template-columns:1fr;padding:8px 12px 24px}header{padding:12px 12px 4px}}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:sticky;top:8px}
+@media (max-width:1000px){.stage{position:static}}
+.view{position:relative;width:100%;aspect-ratio:16/9;background:#071a2c;cursor:pointer;overflow:hidden}
+.view svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.view text{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;user-select:none}
+.controls{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;min-height:40px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover:not(:disabled){background:var(--accent-dark);border-color:var(--accent-dark)}
+.btn.small{padding:6px 10px;min-height:36px;font-size:.9rem}
+#play{min-width:92px}
+.time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9rem;white-space:nowrap}
+.bar{position:relative;flex:1;height:28px;cursor:pointer;touch-action:none}
+.bar .track{position:absolute;left:0;right:0;top:11px;height:6px;border-radius:3px;background:#e9e4dd}
+.bar .fill{position:absolute;left:0;top:11px;height:6px;border-radius:3px;background:var(--accent);width:0}
+.bar .mark{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:2px solid var(--accent);background:#fff;padding:0}
+.bar .mark.done{background:var(--ok);border-color:var(--ok)}
+.bar .mark.part{background:#e2b23c;border-color:#c99a26}
+.bar .mark.current{box-shadow:0 0 0 4px rgba(232,104,42,.25)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-height:220px}
+.panel h2{font-size:1.02rem;margin:0 0 2px}
+.kicker{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+.q{font-weight:600;margin:6px 0 10px}
+.hint{color:var(--muted);font-size:.9rem;margin:-4px 0 10px}
+.opts{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:0;border:0}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;background:#fff}
+.opt:hover{border-color:var(--accent)}
+.opt input{margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}
+.opt.locked{cursor:default}
+.opt.locked:hover{border-color:var(--line)}
+.opt.right{border-color:var(--ok);background:var(--ok-bg)}
+.opt.wrong{border-color:var(--no);background:var(--no-bg)}
+.opt.missed{border-color:var(--ok);border-style:dashed}
+.opt .fb{display:block;font-size:.88rem;color:var(--muted);margin-top:4px}
+.opt .tag{font-size:.78rem;font-weight:600;margin-left:6px;white-space:nowrap}
+.opt.right .tag,.opt.missed .tag{color:var(--ok)}
+.opt.wrong .tag{color:var(--no)}
+.cloze{line-height:2.3;margin:0 0 12px}
+.cloze input{font:inherit;width:9.5em;max-width:60vw;padding:4px 8px;border:1px solid #bdb6ad;border-radius:6px;background:#fff}
+.cloze input.right{border-color:var(--ok);background:var(--ok-bg)}
+.cloze input.wrong{border-color:var(--no);background:var(--no-bg)}
+.cloze .sol{color:var(--ok);font-weight:600;font-size:.9rem;margin-left:4px}
+.explain{border-left:3px solid var(--accent);background:#fbf3ee;padding:8px 12px;border-radius:0 8px 8px 0;font-size:.93rem;margin:0 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.score{margin-left:auto;font-size:.9rem;color:var(--muted)}
+.list{list-style:none;margin:10px 0 14px;padding:0;font-size:.93rem}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.list li button{background:none;border:0;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--line)}
+.big{font-size:1.6rem;font-weight:650;margin:4px 0 2px}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ablauf der Translation</h1>
+  <span class="sub">Molekulare Genetik · Animation mit Fragestopps</span>
+</header>
+<main>
+  <section class="stage">
+    <div class="view" id="view"></div>
+    <div class="controls">
+      <button class="btn primary" id="play">Start</button>
+      <div class="bar" id="bar" aria-label="Zeitleiste"><div class="track"></div><div class="fill" id="fill"></div></div>
+      <span class="time" id="time">0:00 / 0:00</span>
+      <button class="btn small" id="speed" title="Abspielgeschwindigkeit">1×</button>
+    </div>
+  </section>
+  <section class="panel" id="panel" aria-live="polite"></section>
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Inhalte: Stopps und Fragen. Zeit t in Sekunden.
+   Typen: single (eine richtige Antwort), multi (mehrere), cloze (Lückentext).
+   Lücken: [[Lösung|Variante|Variante]]
+------------------------------------------------------------------ */
+const STOPS = [
+ { t:5, title:"mRNA erkennen", items:[
+   { type:"cloze",
+     q:"Ergänze die fehlenden Angaben.",
+     text:"Dargestellt ist eine [[mRNA|m-RNA|messenger-RNA|messenger RNA|Boten-RNA|BotenRNA]]. Man erkennt sie an der Base [[Uracil|U]], die in der DNA nicht vorkommt. Während der Translation wird sie in Richtung von [[5'|5]] nach [[3'|3]] gelesen.",
+     explain:"Die Enden sind im Bild noch nicht beschriftet. Die Bezeichnungen 5' und 3' erscheinen gleich anschliessend." }
+ ]},
+ { t:16.5, title:"Beginn der Translation", items:[
+   { type:"single",
+     q:"Wodurch wird festgelegt, an welcher Stelle der mRNA die Translation beginnt?",
+     options:[
+       {t:"durch ein bestimmtes Start-Codon der mRNA", ok:true, fb:"Das Start-Codon AUG legt den Beginn und damit auch das Leseraster fest."},
+       {t:"durch die erste angelieferte tRNA", fb:"Die tRNA kann nur dort binden, wo ihr Anticodon passt. Die Stelle selbst ist durch die mRNA vorgegeben."},
+       {t:"durch das 3'-Ende der mRNA", fb:"Die Translation beginnt in der Nähe des 5'-Endes; die kleine Untereinheit wandert von dort bis zum Start-Codon."},
+       {t:"durch die erste Aminosäure des Proteins", fb:"Umgekehrt: Weil das Start-Codon AUG für Met codiert, beginnt jedes Polypeptid mit Met."}
+     ]}
+ ]},
+ { t:21, title:"Erste tRNA", items:[
+   { type:"single",
+     q:"Warum kann genau diese tRNA an dieser Stelle der mRNA binden?",
+     options:[
+       {t:"Weil ihr Anticodon komplementär zum Start-Codon der mRNA ist.", ok:true, fb:"Codon 5' AUG 3' und Anticodon 3' UAC 5' paaren über komplementäre Basen."},
+       {t:"Weil ihr Codon komplementär zum Anticodon der mRNA ist.", fb:"Die Begriffe sind vertauscht: Das Codon liegt auf der mRNA, das Anticodon auf der tRNA."},
+       {t:"Weil die Aminosäure Met direkt am Codon binden kann.", fb:"Aminosäuren erkennen keine Codons. Die Zuordnung erfolgt ausschliesslich über das Anticodon der tRNA."},
+       {t:"Weil das Ribosom die tRNA zufällig ausgewählt hat.", fb:"Es bleibt nur die tRNA gebunden, deren Anticodon zum Codon passt."}
+     ]}
+ ]},
+ { t:27, title:"Das Ribosom entsteht", items:[
+   { type:"cloze",
+     q:"Ergänze die fehlenden Wörter.",
+     text:"Zuerst lagert sich die [[kleine|kleinere]] Untereinheit an die mRNA an, danach die [[grosse|große|grössere|größere]]. Zusammen bilden die beiden Untereinheiten ein [[Ribosom]].",
+     explain:"Die Start-tRNA mit Met sitzt bereits auf dem Start-Codon, wenn die grosse Untereinheit dazukommt." }
+ ]},
+ { t:28.5, title:"Nächste tRNA", items:[
+   { type:"multi",
+     q:"Welche Aussagen zur nächsten tRNA treffen zu?",
+     hint:"Mehrere Antworten sind richtig. Das nächste Codon lautet ACA.",
+     options:[
+       {t:"Sie trägt die Aminosäure Threonin (Thr).", ok:true, fb:"ACA codiert für Thr."},
+       {t:"Sie hat das Anticodon 3' UGU 5'.", ok:true, fb:"Komplementär und gegenläufig zum Codon 5' ACA 3'."},
+       {t:"Sie hat das Anticodon 5' UGU 3'.", fb:"Die Basen stimmen, die Richtung nicht: Codon und Anticodon sind gegenläufig."},
+       {t:"Sie wird am Ribosom mit der passenden Aminosäure beladen.", fb:"tRNAs werden im Cytoplasma beladen und kommen bereits mit ihrer Aminosäure zum Ribosom."}
+     ]}
+ ]},
+ { t:34, title:"Verknüpfung", items:[
+   { type:"cloze",
+     q:"Ergänze die fehlenden Wörter.",
+     text:"Zwischen den beiden [[Aminosäuren|Aminosaeuren|AS]] ist eine [[Peptidbindung]] entstanden. Dadurch wächst das [[Polypeptid|Polypeptidkette|Peptid|Peptidkette]]." },
+   { type:"single",
+     q:"An welcher tRNA hängt die wachsende Kette jetzt?",
+     options:[
+       {t:"An der zuletzt gebundenen tRNA über dem Codon ACA.", ok:true, fb:"Die bisherige Kette (hier erst Met) wird auf die Aminosäure der neu gebundenen tRNA übertragen."},
+       {t:"An der ersten tRNA über dem Start-Codon AUG.", fb:"Diese tRNA hat ihr Met abgegeben und ist nun unbeladen."},
+       {t:"An beiden tRNAs hängt je eine Aminosäure.", fb:"Das war vor der Verknüpfung so. Jetzt hängen beide Aminosäuren an derselben tRNA."},
+       {t:"An keiner tRNA, die Kette ist bereits frei.", fb:"Die Kette bleibt bis zum Ende der Translation an eine tRNA gebunden."}
+     ]}
+ ]},
+ { t:37.5, title:"Unbeladene tRNA", items:[
+   { type:"single",
+     q:"Links verlässt eine tRNA ohne Aminosäure das Ribosom. Was geschieht mit ihr?",
+     options:[
+       {t:"Sie wird im Cytoplasma erneut mit Methionin beladen und kann wieder verwendet werden.", ok:true, fb:"Jeder tRNA-Typ wird immer wieder mit derselben, zu seinem Anticodon gehörenden Aminosäure beladen."},
+       {t:"Sie wird abgebaut, weil jede tRNA nur einmal verwendet werden kann.", fb:"tRNAs werden vielfach wiederverwendet."},
+       {t:"Sie wird mit einer beliebigen Aminosäure beladen, die gerade verfügbar ist.", fb:"Dann wäre die Übersetzung nicht mehr eindeutig. Jeder tRNA-Typ erhält immer dieselbe Aminosäure."},
+       {t:"Sie lagert sich an das 3'-Ende der mRNA an.", fb:"Die unbeladene tRNA löst sich von mRNA und Ribosom."}
+     ]}
+ ]},
+ { t:54.3, title:"Weiterrücken", items:[
+   { type:"single",
+     q:"Was hat sich durch das Weiterrücken des Ribosoms verändert?",
+     options:[
+       {t:"Eine Bindungsstelle für die tRNA mit der Aminosäure Serin (Ser) ist frei geworden.", ok:true, fb:"Über dem nächsten Codon AGC ist nun Platz für die passende tRNA."},
+       {t:"Das Ribosom ist um eine Base in Richtung 3'-Ende gerückt.", fb:"Die Richtung stimmt, die Schrittweite nicht: Es rückt um ein Codon, also um drei Basen."},
+       {t:"Die erste Stelle im Ribosom liegt nun wieder über dem Start-Codon.", fb:"Das Ribosom bewegt sich vom Start-Codon weg in Richtung 3'-Ende."},
+       {t:"Die tRNAs wurden im Ribosom in Aminosäuren umgewandelt.", fb:"tRNAs sind Überträger. Sie bleiben erhalten und geben nur ihre Aminosäure ab."}
+     ]}
+ ]},
+ { t:61, title:"Zweimal Thr", items:[
+   { type:"single",
+     q:"In der Kette kommt Thr zweimal vor. Die zugehörigen Codons lauten ACA und ACG. Was zeigt das?",
+     options:[
+       {t:"Verschiedene Codons können für dieselbe Aminosäure stehen.", ok:true, fb:"Es gibt 61 Codons für 20 Aminosäuren. Die meisten Aminosäuren haben deshalb mehrere Codons."},
+       {t:"Ein Codon kann für verschiedene Aminosäuren stehen.", fb:"Das trifft nicht zu: Jedes Codon ist eindeutig einer Aminosäure (oder Stopp) zugeordnet."},
+       {t:"Die dritte Base eines Codons wird vom Ribosom nicht gelesen.", fb:"Alle drei Basen werden gelesen. UGC (Cys) und UGA (Stopp) unterscheiden sich zum Beispiel nur in der dritten Base."},
+       {t:"Beim zweiten Thr ist dem Ribosom ein Lesefehler unterlaufen.", fb:"Beide Codons codieren regulär für Thr."}
+     ]}
+ ]},
+ { t:74.2, title:"Der wiederkehrende Ablauf", items:[
+   { type:"single",
+     q:"Welche Reihenfolge beschreibt den wiederkehrenden Ablauf während der Verlängerung der Polypeptidkette korrekt?",
+     options:[
+       {t:"Passende tRNA bindet → Aminosäuren werden verknüpft → Ribosom rückt weiter → unbeladene tRNA verlässt das Ribosom.", ok:true, fb:"Dieser Zyklus wiederholt sich für jedes Codon."},
+       {t:"Aminosäuren werden verknüpft → passende tRNA bindet → unbeladene tRNA verlässt das Ribosom → Ribosom rückt weiter.", fb:"Verknüpft werden kann erst, wenn die neue tRNA mit ihrer Aminosäure gebunden hat."},
+       {t:"Ribosom rückt weiter → passende tRNA bindet → Aminosäuren werden verknüpft → unbeladene tRNA verlässt das Ribosom.", fb:"Die unbeladene tRNA verlässt das Ribosom nach dem Weiterrücken, bevor die nächste tRNA bindet."},
+       {t:"Unbeladene tRNA verlässt das Ribosom → Ribosom rückt weiter → passende tRNA bindet → Aminosäuren werden verknüpft.", fb:"Die tRNA kann das Ribosom erst verlassen, nachdem es weitergerückt ist."}
+     ]}
+ ]},
+ { t:79.5, title:"Von der mRNA zum Polypeptid", items:[
+   { type:"cloze",
+     q:"Ergänze den Zusammenhang zwischen mRNA und entstehender Polypeptidkette.",
+     text:"Die Reihenfolge der [[Codons|Codon|Basentripletts|Tripletts|Basen]] auf der mRNA bestimmt, welche [[Aminosäuren|Aminosaeuren|tRNAs|tRNA]] nacheinander an das Ribosom gelangen. Dadurch entsteht eine [[Polypeptidkette|Polypeptid|Peptidkette|Aminosäurekette|Kette]] mit einer bestimmten [[Aminosäuresequenz|Reihenfolge|Sequenz|Aminosäurereihenfolge|Aminosäurenabfolge|Abfolge|Primärstruktur]]." }
+ ]},
+ { t:85, title:"Stopp-Codon", items:[
+   { type:"single",
+     q:"Nach dem Codon CUG (Leu) folgt das Codon UGA. Warum wird dort keine weitere Aminosäure eingebaut?",
+     options:[
+       {t:"Für das Stopp-Codon gibt es keine tRNA mit passendem Anticodon, die eine Aminosäure bringt.", ok:true, fb:"UGA, UAA und UAG sind keiner Aminosäure zugeordnet."},
+       {t:"Das Stopp-Codon bewirkt, dass die letzte tRNA ihre Aminosäure wieder abgibt.", fb:"Leu bleibt Teil der Kette. Es wird die ganze Kette freigesetzt."},
+       {t:"Das Ribosom kann nur eine bestimmte Anzahl Aminosäuren miteinander verbinden.", fb:"Die Länge wird allein durch die Lage des Stopp-Codons bestimmt. Polypeptide können Tausende Aminosäuren lang sein."},
+       {t:"Weil am Stopp-Codon die mRNA endet.", fb:"Die mRNA reicht über das Stopp-Codon hinaus, wie im Bild zu sehen ist."}
+     ]}
+ ]},
+ { t:96, title:"Ende der Translation", items:[
+   { type:"single",
+     q:"Am Stopp-Codon bindet statt einer tRNA ein gelb dargestelltes Molekül. Was trifft darauf zu?",
+     options:[
+       {t:"Es ist ein Protein, das das Stopp-Codon erkennt und keine Aminosäure trägt.", ok:true, fb:"Dieser Freisetzungsfaktor löst die Ablösung der fertigen Kette aus."},
+       {t:"Es ist eine tRNA mit der letzten Aminosäure des Polypeptids.", fb:"Die letzte Aminosäure (Leu) ist bereits eingebaut. Für Stopp-Codons gibt es keine tRNA."},
+       {t:"Es ist eine besondere Aminosäure, die das Ende der Kette markiert.", fb:"Am Stopp-Codon wird nichts mehr eingebaut."},
+       {t:"Es ist ein Stück mRNA, das komplementär zum Stopp-Codon ist.", fb:"Das Stopp-Codon wird hier nicht über Basenpaarung, sondern von einem Protein erkannt."}
+     ]},
+   { type:"multi",
+     q:"Was geschieht nach dem Erreichen des Stopp-Codons?",
+     hint:"Mehrere Antworten sind richtig.",
+     options:[
+       {t:"Die fertige Polypeptidkette wird freigesetzt.", ok:true},
+       {t:"Die Ribosomen-Untereinheiten trennen sich voneinander.", ok:true},
+       {t:"Die mRNA wird vom Ribosom freigegeben.", ok:true},
+       {t:"Die letzte tRNA bleibt dauerhaft am Ribosom gebunden.", fb:"Auch die letzte tRNA löst sich und kann neu beladen werden."},
+       {t:"Die Polypeptidkette zerfällt wieder in einzelne Aminosäuren.", fb:"Die Peptidbindungen bleiben bestehen. Die Kette faltet sich zum Protein."},
+       {t:"Die mRNA wird zugleich abgebaut und kann nicht wieder verwendet werden.", fb:"Dieselbe mRNA kann mehrfach abgelesen werden."}
+     ]}
+ ]},
+ { t:104.8, title:"Rückblick", items:[
+   { type:"single",
+     q:"Das Polypeptid besteht aus 8 Aminosäuren. Wie viele Basen umfasst der Abschnitt vom Start-Codon bis und mit Stopp-Codon?",
+     options:[
+       {t:"27", ok:true, fb:"8 Codons für die Aminosäuren und 1 Stopp-Codon: 9 × 3 = 27."},
+       {t:"24", fb:"Das sind die 8 Codons für die Aminosäuren. Das Stopp-Codon gehört ebenfalls dazu."},
+       {t:"8", fb:"Pro Aminosäure braucht es ein Codon aus drei Basen."},
+       {t:"30", fb:"Das Start-Codon AUG codiert bereits für die erste Aminosäure Met und wird nicht zusätzlich gezählt."}
+     ]},
+   { type:"single",
+     q:"Angenommen, im dritten Codon UGC (Cys) wird die letzte Base C durch A ersetzt. Welche Folge hat das?",
+     hint:"Vergleiche mit dem Codon, an dem die Translation in der Animation endet.",
+     options:[
+       {t:"Es entsteht das Stopp-Codon UGA. Die Translation endet bereits nach Met–Thr.", ok:true, fb:"Aus einer einzigen ausgetauschten Base wird ein stark verkürztes Polypeptid."},
+       {t:"Statt Cys wird Trp eingebaut, der Rest der Kette bleibt gleich.", fb:"Das wäre bei UGG der Fall. UGA ist ein Stopp-Codon."},
+       {t:"Keine, weil UGA ebenfalls für Cys codiert.", fb:"Für Cys codieren UGU und UGC. UGA bedeutet Stopp."},
+       {t:"Alle folgenden Codons werden um eine Base verschoben gelesen.", fb:"Das Leseraster verschiebt sich nur, wenn Basen eingefügt werden oder verloren gehen, nicht bei einem Austausch."}
+     ]}
+ ]}
+];
+
+/* ------------------------------------------------------------------ */
+const $ = s => document.querySelector(s);
+class Clock{
+  constructor(d){ this.duration=d; this._t=0; this.paused=true; this.ended=false; this.playbackRate=1; this._h={}; }
+  get currentTime(){ return this._t; }
+  set currentTime(x){ this._t=Math.max(0,Math.min(this.duration,x)); this.ended=false; }
+  play(){ if(this._t>=this.duration) this._t=0; if(this.paused){ this.paused=false; this.ended=false; this._emit("play"); } }
+  pause(){ if(!this.paused){ this.paused=true; this._emit("pause"); } }
+  step(dt){ if(this.paused) return; this._t+=dt*this.playbackRate; if(this._t>=this.duration){ this._t=this.duration; this.paused=true; this.ended=true; this._emit("pause"); this._emit("ended"); } }
+  addEventListener(n,f){ (this._h[n]=this._h[n]||[]).push(f); }
+  _emit(n){ (this._h[n]||[]).forEach(f=>f()); }
+}
+const v = new Clock(105);
+const panel = $("#panel"), bar = $("#bar"), fill = $("#fill"),
+      playBtn = $("#play"), timeEl = $("#time"), speedBtn = $("#speed");
+
+STOPS.forEach((s,i)=>{ s.i=i; s.state="open"; s.points=0;
+  s.max = s.items.reduce((a,it)=>a+maxOf(it),0); });
+const TOTAL = STOPS.reduce((a,s)=>a+s.max,0);
+
+let cur = null;        // aktuell offener Stopp
+let itemIdx = 0;       // Teilfrage im Stopp
+let floorT = 0;        // Stopps vor dieser Zeit werden nicht mehr ausgelöst
+let replayTo = null;   // Zielzeit beim erneuten Ansehen einer Szene
+let finished = false;
+
+function maxOf(it){
+  if(it.type==="cloze") return (it.text.match(/\[\[/g)||[]).length;
+  if(it.type==="multi") return it.options.filter(o=>o.ok).length;
+  return 1;
+}
+function fmt(t){ t=Math.max(0,Math.floor(t)); return Math.floor(t/60)+":"+String(t%60).padStart(2,"0"); }
+function esc(s){ return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function norm(s){ return s.toLowerCase().replace(/ß/g,"ss").replace(/['’′´`‘]/g,"").replace(/[\s\-–]+/g,"").trim(); }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function earned(){ return STOPS.reduce((a,s)=>a+s.points,0); }
+
+/* ---------- Zeitleiste ---------- */
+function buildMarks(){
+  bar.querySelectorAll(".mark").forEach(m=>m.remove());
+  const d = v.duration;
+  STOPS.forEach(s=>{
+    const m = document.createElement("button");
+    m.className = "mark"; m.style.left = (Math.min(s.t,d)/d*100)+"%";
+    m.title = "Stopp "+(s.i+1)+": "+s.title;
+    m.setAttribute("aria-label", m.title);
+    m.addEventListener("click", e=>{ e.stopPropagation(); gotoStop(s); });
+    m.addEventListener("pointerdown", e=>e.stopPropagation());
+    s.mark = m; bar.appendChild(m);
+  });
+  paintMarks();
+}
+function paintMarks(){
+  STOPS.forEach(s=>{ if(!s.mark) return;
+    s.mark.classList.toggle("done", s.state==="done" && s.points===s.max);
+    s.mark.classList.toggle("part", s.state==="done" && s.points<s.max);
+    s.mark.classList.toggle("current", cur===s);
+  });
+}
+function paintTime(){
+  const d = v.duration || 0;
+  fill.style.width = d ? (v.currentTime/d*100)+"%" : "0";
+  timeEl.textContent = fmt(v.currentTime)+" / "+fmt(d);
+}
+function seekFromPointer(e){
+  const r = bar.getBoundingClientRect();
+  const x = Math.min(Math.max(e.clientX-r.left,0),r.width);
+  const t = x/r.width*(v.duration||0);
+  if(cur){ closeStop(false); }
+  replayTo = null; finished = false;
+  v.currentTime = t; floorT = t; paintTime(); idle();
+}
+let dragging=false;
+bar.addEventListener("pointerdown", e=>{ dragging=true; bar.setPointerCapture(e.pointerId); seekFromPointer(e); });
+bar.addEventListener("pointermove", e=>{ if(dragging) seekFromPointer(e); });
+bar.addEventListener("pointerup", ()=>{ dragging=false; });
+
+/* ---------- Wiedergabe ---------- */
+function setPlayLabel(){
+  playBtn.textContent = v.paused ? (v.currentTime>0.05 && !v.ended ? "Weiter" : "Start") : "Pause";
+  playBtn.disabled = !!cur && replayTo===null;
+}
+playBtn.addEventListener("click", ()=>{
+  if(cur) return;
+  if(v.ended || finished && v.currentTime >= (v.duration||0)-0.3){ v.currentTime=0; floorT=0; finished=false; idle(); }
+  v.paused ? v.play() : v.pause();
+});
+$("#view").addEventListener("click", ()=>playBtn.click());
+v.addEventListener("play", setPlayLabel);
+v.addEventListener("pause", setPlayLabel);
+
+const speeds=[1,0.75,0.5,1.5]; let sp=0;
+speedBtn.addEventListener("click", ()=>{ sp=(sp+1)%speeds.length; v.playbackRate=speeds[sp]; speedBtn.textContent=String(speeds[sp]).replace(".",".")+"×"; });
+
+function nextPending(){ return STOPS.find(s=>s.state==="open" && s.t>=floorT-0.02); }
+let lastNow=0;
+function tick(now){
+  const dt=Math.min(.1,Math.max(0,((now||0)-lastNow)/1000)); lastNow=now||0;
+  v.step(dt);
+  paintTime();
+  if(!v.paused){
+    if(replayTo!==null){
+      if(v.currentTime>=replayTo){ v.pause(); v.currentTime=replayTo; replayTo=null; setPlayLabel(); }
+    } else if(!cur){
+      const s = nextPending();
+      if(s && v.currentTime >= Math.min(s.t,(v.duration||999)-0.15)){ v.pause(); v.currentTime = Math.min(s.t,(v.duration||999)-0.05); openStop(s); }
+    }
+  }
+  render(v.currentTime);
+  requestAnimationFrame(tick);
+}
+v.addEventListener("ended", ()=>{
+  if(cur) return;
+  const s = STOPS.find(s=>s.state==="open" && s.t>=floorT-0.02);
+  if(s) openStop(s); else summary();
+});
+
+function gotoStop(s){
+  if(cur) closeStop(false);
+  replayTo=null; finished=false;
+  v.pause(); v.currentTime = Math.min(s.t,(v.duration||999)-0.05);
+  s.state="open"; s.points=0;
+  openStop(s);
+}
+function openStop(s){ cur=s; itemIdx=0; s.points=0; s.got=[]; renderItem(); paintMarks(); setPlayLabel(); }
+function closeStop(done){
+  if(!cur) return;
+  if(done){ cur.state="done"; floorT=Math.max(floorT,cur.t+0.02); } else { cur.state="open"; cur.points=0; }
+  cur=null; paintMarks(); setPlayLabel();
+}
+function replayScene(){
+  const s=cur; if(!s) return;
+  const prev = STOPS[s.i-1];
+  const from = Math.max(prev?prev.t:0, s.t-12);
+  replayTo = s.t; v.currentTime=from; v.play(); setPlayLabel();
+}
+
+/* ---------- Panel ---------- */
+function idle(){
+  if(cur) return;
+  const done = STOPS.filter(s=>s.state==="done").length;
+  panel.innerHTML =
+    '<h2>So funktioniert es</h2>'+
+    '<p class="kicker">'+STOPS.length+' Stopps · '+TOTAL+' Punkte</p>'+
+    '<p>Die Animation hält an den markierten Stellen an. Beantworte die Frage und setze die Animation danach fort. Über die Punkte auf der Zeitleiste gelangst du direkt zu einem Stopp.</p>'+
+    (done? '<p class="muted">Bisher: '+done+' von '+STOPS.length+' Stopps bearbeitet, '+earned()+' Punkte.</p>':'')+
+    (done===STOPS.length? '<div class="row"><button class="btn" id="toSum">Auswertung anzeigen</button></div>':'');
+  const b=$("#toSum"); if(b) b.onclick=summary;
+}
+
+function renderItem(){
+  const s=cur, it=s.items[itemIdx];
+  const part = s.items.length>1 ? ' · Frage '+(itemIdx+1)+' von '+s.items.length : '';
+  let h = '<h2>Stopp '+(s.i+1)+': '+esc(s.title)+'</h2><p class="kicker">'+fmt(s.t)+part+'</p>';
+  h += '<p class="q">'+esc(it.q)+'</p>';
+  if(it.hint) h += '<p class="hint">'+esc(it.hint)+'</p>';
+  if(it.type==="cloze"){
+    let k=0;
+    it._sol=[];
+    const body = esc(it.text).replace(/\[\[(.+?)\]\]/g,(m,g)=>{ it._sol.push(g.split("|")); return '<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-k="'+(k++)+'" aria-label="Lücke '+k+'"><span class="sol" data-s="'+(k-1)+'"></span>'; });
+    h += '<p class="cloze">'+body+'</p>';
+  } else {
+    it._order = shuffle(it.options.map((o,i)=>i));
+    const typ = it.type==="multi" ? "checkbox":"radio";
+    h += '<fieldset class="opts">'+it._order.map(i=>
+      '<label class="opt" data-i="'+i+'"><input type="'+typ+'" name="o" value="'+i+'"><span><span class="txt">'+esc(it.options[i].t)+'</span></span></label>').join("")+'</fieldset>';
+  }
+  h += '<div id="explain"></div>';
+  h += '<div class="row"><button class="btn primary" id="check">Überprüfen</button>'+
+       '<button class="btn" id="again">Szene nochmals ansehen</button>'+
+       '<span class="score" id="pts"></span></div>';
+  panel.innerHTML = h;
+  $("#check").onclick = ()=>check(it);
+  $("#again").onclick = replayScene;
+  const first = panel.querySelector(".cloze input"); if(first) first.focus({preventScroll:true});
+  panel.querySelectorAll(".cloze input").forEach(inp=>inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ const c=$("#check"); if(c) c.click(); }}));
+}
+
+function check(it){
+  let pts=0; const max=maxOf(it);
+  if(it.type==="cloze"){
+    const inputs=[...panel.querySelectorAll(".cloze input")];
+    if(inputs.some(i=>!i.value.trim())){ $("#pts").textContent="Bitte alle Lücken ausfüllen."; return; }
+    inputs.forEach((inp,k)=>{
+      const ok = it._sol[k].some(a=>norm(a)===norm(inp.value));
+      inp.classList.toggle("right",ok); inp.classList.toggle("wrong",!ok);
+      if(ok) pts++;
+    });
+    it._tries=(it._tries||0)+1;
+    if(pts<max && it._tries<2){
+      $("#pts").textContent = pts+" von "+max+" richtig. Versuche es noch einmal.";
+      inputs.filter(i=>i.classList.contains("wrong")).forEach(i=>{ i.addEventListener("input",()=>i.classList.remove("wrong"),{once:true}); });
+      return;
+    }
+    inputs.forEach((inp,k)=>{ inp.readOnly=true; if(inp.classList.contains("wrong")) panel.querySelector('[data-s="'+k+'"]').textContent = it._sol[k][0]; });
+    it._tries=0;
+  } else {
+    const chosen=[...panel.querySelectorAll('.opts input:checked')].map(i=>+i.value);
+    if(!chosen.length){ $("#pts").textContent="Bitte eine Auswahl treffen."; return; }
+    let good=0,bad=0;
+    panel.querySelectorAll(".opt").forEach(l=>{
+      const i=+l.dataset.i, o=it.options[i], sel=chosen.includes(i);
+      l.classList.add("locked"); l.querySelector("input").disabled=true;
+      let tag="";
+      if(sel && o.ok){ l.classList.add("right"); tag="richtig"; good++; }
+      else if(sel && !o.ok){ l.classList.add("wrong"); tag="falsch"; bad++; }
+      else if(!sel && o.ok){ l.classList.add("missed"); tag="wäre richtig"; }
+      const span=l.querySelector("span");
+      if(tag) span.querySelector(".txt").insertAdjacentHTML("afterend",'<span class="tag">'+tag+'</span>');
+      if(o.fb && (sel || o.ok)) span.insertAdjacentHTML("beforeend",'<span class="fb">'+esc(o.fb)+'</span>');
+    });
+    pts = it.type==="multi" ? Math.max(0,good-bad) : (good&&!bad?1:0);
+  }
+  cur.points += pts;
+  if(it.explain) $("#explain").innerHTML='<p class="explain">'+esc(it.explain)+'</p>';
+  $("#pts").textContent = pts+" von "+max+(max===1?" Punkt":" Punkten");
+  const c=$("#check");
+  const last = itemIdx===cur.items.length-1;
+  const lastStop = last && cur.i===STOPS.length-1;
+  c.textContent = !last ? "Nächste Frage" : (lastStop ? "Zur Auswertung" : "Weiter");
+  c.onclick = ()=>{
+    if(!last){ itemIdx++; renderItem(); return; }
+    const wasLast = lastStop;
+    closeStop(true);
+    if(wasLast || (v.duration && v.currentTime>=v.duration-0.3)){ summary(); }
+    else { idle(); v.play(); }
+  };
+  c.focus({preventScroll:true});
+}
+
+function summary(){
+  finished=true;
+  const pts=earned();
+  let h='<h2>Auswertung</h2><p class="big">'+pts+' von '+TOTAL+' Punkten</p>'+
+        '<p class="kicker">Über die Titel gelangst du nochmals zum jeweiligen Stopp.</p><ul class="list">';
+  STOPS.forEach(s=>{ h+='<li><button data-i="'+s.i+'">'+(s.i+1)+'. '+esc(s.title)+'</button><span>'+(s.state==="done"? s.points+' / '+s.max : 'offen')+'</span></li>'; });
+  h+='</ul><div class="row"><button class="btn primary" id="restart">Von vorne beginnen</button></div>';
+  panel.innerHTML=h;
+  panel.querySelectorAll(".list button").forEach(b=>b.onclick=()=>gotoStop(STOPS[+b.dataset.i]));
+  $("#restart").onclick=()=>{ STOPS.forEach(s=>{s.state="open";s.points=0;}); floorT=0; finished=false; cur=null; v.currentTime=0; paintMarks(); idle(); setPlayLabel(); };
+  setPlayLabel();
+}
+
+/* ------------------------------------------------------------------
+   Szene: Translation als SVG-Animation. Jeder Zustand ist eine reine
+   Funktion der Zeit t (Sekunden), deshalb lässt sich frei spulen.
+------------------------------------------------------------------ */
+const SEQ = "GGACUCGC" + "AUGACAUGCACGAGCGUUUGGCUGUGA" + "CUAG";
+const AAS = ["Met","Thr","Cys","Thr","Ser","Val","Trp","Leu"];
+const poly = (n,r,rot) => [...Array(n)].map((_,i)=>{ const a=(rot+i*360/n)*Math.PI/180; return (r*Math.cos(a)).toFixed(1)+","+(r*Math.sin(a)).toFixed(1); }).join(" ");
+// Jede Aminosäure hat ihre eigene Form; gleiche Aminosäure, gleiche Form. [Form, y der Beschriftung]
+const AASHAPE = {
+  Met:[`<circle r="23"/>`,5.5],
+  Thr:[`<polygon points="${poly(5,26,-90)}"/>`,7],
+  Cys:[`<rect x="-21" y="-21" width="42" height="42" rx="4"/>`,5.5],
+  Ser:[`<polygon points="0,-29 29,21 -29,21"/>`,13],
+  Val:[`<ellipse rx="29" ry="19"/>`,5.5],
+  Trp:[`<polygon points="-29,-20 29,-20 19,20 -19,20"/>`,4],
+  Leu:[`<polygon points="${poly(6,26,0)}"/>`,5.5]
+};
+const COMP = {A:"U",U:"A",G:"C",C:"G"};
+// Farben wie in der Codesonne des Dossiers
+const BCOL = {A:"#f19fc1",U:"#8fc796",G:"#83d0f0",C:"#fff59a"};
+const TB = 397, BL = 40, BD = 7;   // Oberkante Anticodon-Basen, Länge der Basensymbole, Tiefe der Passform
+const BW = 26, X0 = 93, YB = 470, LEAD = 8;
+const cxs = i => X0 + (LEAD + 3*i) * BW;       // linker Rand von Codon i
+const cc  = i => cxs(i) + 1.5*BW;              // Mitte von Codon i
+// Zyklen der Elongation: tRNA i trifft ein (arr), Kette wird übertragen (tr),
+// Ribosom rückt weiter (tl), tRNA i-1 verlässt das Ribosom (lv)
+const CYC = [null,
+  {arr:29,  tr:32,  tl:34.5, lv:36.5},
+  {arr:38.5,tr:41.5,tl:43.5, lv:45.5},
+  {arr:47,  tr:50,  tl:52,   lv:54.5},
+  {arr:56,  tr:59,  tl:61.5, lv:63.5},
+  {arr:65,  tr:68,  tl:70,   lv:72},
+  {arr:74.5,tr:77.5,tl:80,   lv:82},
+  {arr:83.5,tr:86.5,tl:88.5, lv:90.5}];
+const T_REL = 96.5, T_DIS = 99, T_RF = 92.5;
+const clamp01 = x => x<0?0:x>1?1:x;
+const ease = x => { x=clamp01(x); return x*x*(3-2*x); };
+const easeOut = x => { x=clamp01(x); return 1-(1-x)*(1-x)*(1-x); };
+const lerp = (a,b,f) => a+(b-a)*f;
+function kf(t, K){ if(t<=K[0][0]) return K[0][1]; for(let i=1;i<K.length;i++){ if(t<=K[i][0]) return lerp(K[i-1][1],K[i][1],ease((t-K[i-1][0])/(K[i][0]-K[i-1][0]))); } return K[K.length-1][1]; }
+const NS = "http://www.w3.org/2000/svg";
+const view = document.getElementById("view");
+const DX = [0,-44,-58,-118,-160,-222,-262,-324], YY = [224,186,126,140,184,170,122,132];
+
+const DEFS = `<defs>
+<linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c9a8"/><stop offset="1" stop-color="#b98a66"/></linearGradient>
+<linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7ad88"/><stop offset="1" stop-color="#a17352"/></linearGradient>
+<linearGradient id="gSlot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e6247"/><stop offset="1" stop-color="#b98c6c"/></linearGradient>
+<linearGradient id="gT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb9c4"/><stop offset="1" stop-color="#1d6a7c"/></linearGradient>
+<linearGradient id="gF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a0"/><stop offset="1" stop-color="#e0a92e"/></linearGradient>
+<linearGradient id="gM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a092"/><stop offset="1" stop-color="#d9796a"/></linearGradient>
+<radialGradient id="gA" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#d9d0ff"/><stop offset="1" stop-color="#6f5fd0"/></radialGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+</defs>`;
+
+// Hintergrund in Weltkoordinaten: er bewegt sich mit der Kamerafahrt mit, die Stränge ruhen also im Bild der Zelle
+function bokeh(x0,y0,x1,y1,seed){
+  let d=`<defs><radialGradient id="bkA"><stop offset="0" stop-color="#3f86b3" stop-opacity=".2"/><stop offset=".5" stop-color="#3f86b3" stop-opacity=".12"/><stop offset="1" stop-color="#3f86b3" stop-opacity="0"/></radialGradient><radialGradient id="bkB"><stop offset="0" stop-color="#2c9a93" stop-opacity=".2"/><stop offset=".5" stop-color="#2c9a93" stop-opacity=".12"/><stop offset="1" stop-color="#2c9a93" stop-opacity="0"/></radialGradient></defs><g aria-hidden="true">`;
+  let r=seed; const rnd=()=>{ r=(r*16807)%2147483647; return r/2147483647; };
+  const n=Math.round((x1-x0)*(y1-y0)/810000*26);
+  for(let i=0;i<n;i++){ const x=x0+rnd()*(x1-x0), y=y0+rnd()*(y1-y0), rr=32+rnd()*78; d+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${rr.toFixed(0)}" fill="url(#${rnd()>.5?"bkA":"bkB"})" opacity="${(.45+rnd()*.55).toFixed(2)}"/>`; }
+  for(let i=0;i<n*1.5;i++){ const x=x0+rnd()*(x1-x0), y=y0+rnd()*(y1-y0); d+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(1+rnd()*2.5).toFixed(1)}" fill="#bfe3ff" opacity="${(.15+rnd()*.3).toFixed(2)}"/>`; }
+  return d+`</g>`;
+}
+function bgSVG(){
+  return `<svg xmlns="${NS}" viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#17486b"/><stop offset=".55" stop-color="#0d2c47"/><stop offset="1" stop-color="#071a2c"/></radialGradient></defs><rect width="1200" height="675" fill="url(#bg)"/></svg>`;
+}
+// Basensymbol: alle gleich lang; A und G enden vorgewölbt (spitz bzw. rund),
+// U und C mit der passenden Vertiefung. up=true: Base der mRNA, sonst Anticodon.
+function basePath(x, b, up){
+  const w=BW-4, m=x+w/2, r=x+w, convex=(b==="A"||b==="G"), round=(b==="G"||b==="C");
+  let d, ty;
+  if(up){ const y0=YB+3, yt=YB-BL; ty=YB-9;
+    d = convex ? (round ? `M${x} ${y0}V${yt+BD}A${w/2} ${BD} 0 0 1 ${r} ${yt+BD}V${y0}Z` : `M${x} ${y0}V${yt+BD}L${m} ${yt}L${r} ${yt+BD}V${y0}Z`)
+               : (round ? `M${x} ${y0}V${yt}A${w/2} ${BD} 0 0 0 ${r} ${yt}V${y0}Z` : `M${x} ${y0}V${yt}L${m} ${yt+BD}L${r} ${yt}V${y0}Z`);
+  } else { const y0=TB-3, yb=TB+BL; ty=TB+18;
+    d = convex ? (round ? `M${x} ${y0}V${yb-BD}A${w/2} ${BD} 0 0 0 ${r} ${yb-BD}V${y0}Z` : `M${x} ${y0}V${yb-BD}L${m} ${yb}L${r} ${yb-BD}V${y0}Z`)
+               : (round ? `M${x} ${y0}V${yb}A${w/2} ${BD} 0 0 1 ${r} ${yb}V${y0}Z` : `M${x} ${y0}V${yb}L${m} ${yb-BD}L${r} ${yb}V${y0}Z`);
+  }
+  return {d, m, ty};
+}
+function baseSym(x, b, up){
+  const p = basePath(x, b, up);
+  return `<path d="${p.d}" fill="${BCOL[b]}" stroke="rgba(0,0,0,.35)" stroke-width="1" stroke-linejoin="round"/>`+
+         `<text x="${p.m}" y="${p.ty}" text-anchor="middle" font-size="15" font-weight="700" fill="#16242f">${b}</text>`;
+}
+function tRNAsvg(i){
+  const cod = SEQ.substr(LEAD+3*i,3);
+  let g = "";
+  for(let j=0;j<3;j++) g += baseSym(-39+j*BW+2, COMP[cod[j]], false);
+  g += `<path d="M-35 ${TB+2} V288 Q-35 254 0 254 Q35 254 35 288 V${TB+2}Z" fill="url(#gT)" stroke="#124c59" stroke-width="1"/>`+
+       `<path d="M-25 ${TB-14} V292 Q-25 266 -4 264" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>`+
+       // 3'-Ende: kurzer Fortsatz, an dem die Aminosäure gebunden ist
+       `<path d="M10 262 Q12 250 24 245" fill="none" stroke="#124c59" stroke-width="11" stroke-linecap="round"/>`+
+       `<path d="M10 262 Q12 250 24 245" fill="none" stroke="#3f97a6" stroke-width="8" stroke-linecap="round"/>`;
+  return g;
+}
+function buildScene(){
+  let s = DEFS + bokeh(-80,-60,1280,740,7);
+  // kleine Untereinheit
+  s += `<g id="sSmall"><path d="M-145 ${YB-6} H145 Q159 ${YB+62} 93 ${YB+92} H-93 Q-159 ${YB+62} -145 ${YB-6}Z" fill="url(#gS)" stroke="#7d573d"/><path d="M-120 ${YB+20} Q0 ${YB+34} 120 ${YB+20}" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="5" stroke-linecap="round"/></g>`;
+  // grosse Untereinheit mit drei Bindungsstellen
+  s += `<g id="sLarge"><path d="M-151 ${YB+4} V330 Q-151 170 0 170 Q151 170 151 330 V${YB+4}Z" fill="url(#gL)" stroke="#8a6145"/>`+
+       `<path d="M-133 320 Q-129 192 0 188 Q129 192 133 320" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/>`;
+  for(let k=-1;k<=1;k++){ const sx=k*78-37; s += `<path d="M${sx} ${YB+4} V286 Q${sx} 250 ${sx+37} 250 Q${sx+74} 250 ${sx+74} 286 V${YB+4}Z" fill="url(#gSlot)" opacity=".92"/>`; }
+  s += `</g>`;
+  // mRNA
+  s += `<g id="sM">`;
+  for(let i=0;i<SEQ.length;i++) s += baseSym(X0+i*BW+2, SEQ[i], true);
+  s += `<rect x="${X0-22}" y="${YB}" width="${SEQ.length*BW+44}" height="16" rx="8" fill="url(#gM)" stroke="#8f4038" stroke-width=".8"/>`;
+  s += `<g id="sEnds"><text x="${X0-36}" y="${YB+15}" text-anchor="end" font-size="22" font-style="italic" fill="#eef4fa">5'</text><text x="${X0+SEQ.length*BW+36}" y="${YB+15}" font-size="22" font-style="italic" fill="#eef4fa">3'</text></g></g>`;
+  // tRNAs
+  for(let i=0;i<8;i++) s += `<g id="sT${i}" opacity="0">${tRNAsvg(i)}</g>`;
+  // Freisetzungsfaktor
+  { // Unterkante als Gegenform zum Stopp-Codon: vorgewölbte Basen (A, G) erhalten eine Vertiefung, U und C einen Vorsprung
+    const stop = SEQ.substr(LEAD+3*8,3), yN=YB-BL, yD=YB-BL+BD, w=BW-4;
+    let d = `M-36 288 Q-36 254 0 254 Q36 254 36 288`, e="";
+    for(let j=0;j<3;j++){ const b=stop[j], x=-39+j*BW+2, r=x+w, m=x+w/2, xa=Math.max(x,-36), xb=Math.min(r,36);
+      if(b==="U")      e += `L${xa} ${yN}L${m} ${yD}L${xb} ${yN}`;
+      else if(b==="C") e += `L${xa} ${yN}A${w/2} ${BD} 0 0 0 ${xb} ${yN}`;
+      else if(b==="A") e += `L${xa} ${yD}L${m} ${yN}L${xb} ${yD}`;
+      else             e += `L${xa} ${yD}A${w/2} ${BD} 0 0 1 ${xb} ${yD}`;
+    }
+    // Unterkante von links nach rechts, dann rechts hoch und über die Kuppe zurück
+    d = `M-36 288 V${stop[0]==="U"||stop[0]==="C"?yN:yD}` + e.replace(/^L[-0-9. ]+/, "") + ` V288 Q36 254 0 254 Q-36 254 -36 288Z`;
+    s += `<g id="sRF" opacity="0"><path d="${d}" fill="url(#gF)" stroke="#9c7412" stroke-linejoin="round"/><path d="M-25 ${TB-14} V292 Q-25 266 -4 264" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/></g>`; }
+  // Polypeptid
+  // Peptidbindung im Violett der Aminosäuren: hebt sich vom Ribosom und vom dunklen Hintergrund ab
+  for(let k=0;k<7;k++) s += `<g id="sK${k}" opacity="0"><line stroke="#7a66ea" stroke-width="7" stroke-linecap="round"/></g>`;
+  for(let k=0;k<8;k++) s += `<g id="sA${k}" opacity="0"><g fill="url(#gA)" stroke="rgba(0,0,0,.35)" stroke-linejoin="round">${AASHAPE[AAS[k]][0]}</g><text y="${AASHAPE[AAS[k]][1]}" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">${AAS[k]}</text></g>`;
+  view.innerHTML = bgSVG() + `<svg id="scene" xmlns="${NS}" viewBox="0 0 1200 675" role="img" aria-label="Animation der Translation">${s}</svg>`;
+}
+buildScene();
+const E = id => document.getElementById(id);
+const el = { scene:E("scene"), small:E("sSmall"), large:E("sLarge"), m:E("sM"), ends:E("sEnds"), rf:E("sRF"),
+  t:[...Array(8)].map((_,i)=>E("sT"+i)), a:[...Array(8)].map((_,i)=>E("sA"+i)), k:[...Array(7)].map((_,i)=>E("sK"+i)) };
+
+function Ppos(t){ let p=0; for(let i=1;i<=7;i++) p += ease((t-CYC[i].tl)/2); return p; }
+function Hpos(t){ let h=0; for(let i=1;i<=7;i++) h += ease((t-CYC[i].tr)/1.5); return h; }
+function tState(i,t){            // Versatz, Drehung, Deckkraft der tRNA i
+  let dx=0,dy=0,rot=0,op=1;
+  if(i===0){
+    dx = kf(t,[[12,90],[16.5,40],[17.5,40],[20,0]]); dy = kf(t,[[12,-250],[16.5,-112],[17.5,-112],[20,0]]);
+    rot = kf(t,[[12,14],[16.5,8],[17.5,8],[20,0]]); op = clamp01((t-12)/1);
+  } else {
+    const a = ease((t-CYC[i].arr)/2.5); dx=150*(1-a); dy=-170*(1-a); rot=18*(1-a); op=clamp01((t-CYC[i].arr)/.6);
+  }
+  if(i<7){ const lv=CYC[i+1].lv; if(t>lv){ const l=ease((t-lv)/2); dx=-150*l; dy=-185*l; rot=-22*l; op=1-clamp01((t-lv-1.4)/.6); } }
+  else if(t>T_DIS){ const l=ease((t-T_DIS)/3.5); dx=-80*l; dy=-105*l; rot=-20*l; }
+  return {dx,dy,rot,op};
+}
+function carried(i,s){           // Position der Aminosäure an der tRNA i
+  const a=s.rot*Math.PI/180, px=24, py=224-(YB-60);
+  return [cc(i)+s.dx + px*Math.cos(a)-py*Math.sin(a), (YB-60)+s.dy + px*Math.sin(a)+py*Math.cos(a)];
+}
+const slot = (h,k) => [cc(h)+24+DX[h-k], YY[h-k]];
+const set = (e,x,y,rot,cx0,cy0) => e.setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)})`+(rot?` rotate(${rot.toFixed(2)} ${cx0} ${cy0})`:""));
+
+function render(t){
+  const p = Ppos(t), dis = ease((t-T_DIS)/3.5);
+  // Kamera
+  const pS = t<19.5 ? kf(t,[[7,-2.3],[11,-2.3],[16,-.7],[17,-.7],[19.5,0]]) : p;
+  const w = kf(t,[[0,1200],[6.5,1200],[9.5,880],[T_REL,880],[T_REL+4,1200]]), h=w*9/16;
+  // Die Kamera steht still und schwenkt nur, während das Ribosom vom 3. zum 5. Codon rückt
+  const camX = lerp(600, lerp(440, 760, ease((pS-2)/2)), clamp01((1200-w)/320)), camY = 337.5;
+  el.scene.setAttribute("viewBox", `${(camX-w/2).toFixed(2)} ${(camY-h/2).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
+  // mRNA
+  set(el.m, (1-easeOut(t/4))*1150, 0); el.ends.setAttribute("opacity", clamp01((t-6)/1));
+  // Untereinheiten
+  const sIn = ease((t-7)/2.5);
+  set(el.small, cc(pS)-30*dis, (1-sIn)*130+95*dis, -7*dis, 0, YB+40); el.small.setAttribute("opacity", clamp01((t-7)/.8));
+  const d = ease((t-21.5)/4.5);
+  set(el.large, cc(p)+230*(1-d)+110*dis, -270*(1-d)-140*dis, 22*(1-d)+14*dis, 0, 300); el.large.setAttribute("opacity", clamp01((t-21.5)/.8));
+  // tRNAs
+  const ts=[];
+  for(let i=0;i<8;i++){ const s=tState(i,t); ts.push(s); set(el.t[i], cc(i)+s.dx, s.dy, s.rot, 0, YB-60); el.t[i].setAttribute("opacity", s.op.toFixed(3)); el.t[i].style.display = s.op<=0?"none":""; }
+  // Freisetzungsfaktor
+  { const a=ease((t-T_RF)/3); const x=cc(8)+150*(1-a)+150*dis, y=-170*(1-a)-120*dis; set(el.rf,x,y,18*(1-a)+20*dis,0,YB-60); el.rf.setAttribute("opacity", clamp01((t-T_RF)/.6)); }
+  // Polypeptid
+  const H=Hpos(t), h0=Math.min(7,Math.floor(H+1e-6)), f=H-h0;
+  const r1=ease((t-T_REL)/2.5), r2=ease((t-T_DIS)/4), ox=-70*r1-110*r2, oy=-60*r1-35*r2;
+  const pos=[], vis=[];
+  for(let k=0;k<8;k++){
+    let q, o=1;
+    if(t>=T_REL) q=slot(7,k);
+    else if(k<h0 || (k===h0 && f>1e-4)) { const a=slot(h0,k), b=slot(Math.min(7,h0+1),k); q=[lerp(a[0],b[0],f), lerp(a[1],b[1],f)]; }
+    else { q=carried(k,ts[k]); o=ts[k].op; }
+    q=[q[0]+ox,q[1]+oy]; pos.push(q); vis.push(o);
+    set(el.a[k], q[0], q[1]); el.a[k].setAttribute("opacity", o.toFixed(3)); el.a[k].style.display = o<=0?"none":"";
+  }
+  for(let k=0;k<7;k++){
+    const o = t>=T_REL ? 1 : (k+1<=h0 ? 1 : (k===h0 ? clamp01(f*1.6) : 0));
+    const L=el.k[k]; L.setAttribute("opacity", o.toFixed(3));
+    if(o>0){ for(const ln of L.children){ ln.setAttribute("x1",pos[k][0].toFixed(1)); ln.setAttribute("y1",pos[k][1].toFixed(1)); ln.setAttribute("x2",pos[k+1][0].toFixed(1)); ln.setAttribute("y2",pos[k+1][1].toFixed(1)); } }
+  }
+}
+
+buildMarks(); paintTime(); render(0);
+idle(); setPlayLabel(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
