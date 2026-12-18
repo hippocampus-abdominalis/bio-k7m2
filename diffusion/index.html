@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Diffusion und Osmose: Demonstration</title>
+<meta name="claude:search" content="Eine Teilchensimulation für den Biologieunterricht mit zwei Versuchen: Zucker lösen, Diffusion im Becherglas und Osmose mit Membran und Steigrohr. Man startet, pausiert und verändert Temperatur oder Konzentration, Zähler zeigen die Bewegungen in beide Richtungen.">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--fg:#18202a;--mut:#5b6673;--line:#d5dbe2;--acc:#0b6fae}
+@media (prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2129;--fg:#eef2f6;--mut:#a2adba;--line:#313a45;--acc:#5cb8ee}}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--bg);color:var(--fg);font-family:system-ui,"Segoe UI",sans-serif}
+main{max-width:1200px;margin:0 auto}
+button{font:inherit;cursor:pointer;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<style>
+nav{display:flex;gap:8px;margin-bottom:10px}
+nav button{flex:1;font-size:1.1rem}
+nav button.on{border:2px solid var(--acc);font-weight:700}
+#wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+@media (min-width:860px){#wrap{grid-template-columns:minmax(0,1fr) 320px}}
+canvas{display:block;width:100%;height:auto;max-height:82vh;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px}
+aside{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+aside h1{font-size:1.25rem;margin:0 0 6px}
+aside p{color:var(--mut);margin:0 0 12px;line-height:1.4}
+.ctl{display:flex;gap:8px;margin-bottom:12px}
+#go{flex:1;background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+label{display:block;margin:10px 0 2px;font-weight:600}
+input[type=range]{width:100%}
+.chk{font-weight:400;display:flex;gap:8px;align-items:center}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:.85rem;color:var(--mut);font-weight:400;padding-top:10px}
+td{border-bottom:1px solid var(--line);padding:5px 0}
+td+td{text-align:right;font-size:1.4rem;font-weight:700}
+</style>
+<nav>
+  <button id="t2">1 · Zucker lösen</button>
+  <button id="t0">2 · Diffusion</button>
+  <button id="t1">3 · Osmose</button>
+</nav>
+<div id="wrap">
+<canvas id="cv" width="800" height="760" role="img" aria-label="Teilchensimulation"></canvas>
+<aside>
+  <h1 id="title"></h1>
+  <p id="desc"></p>
+  <div class="ctl"><button id="go">Start</button><button id="reset">Zurücksetzen</button></div>
+  <label for="temp">Temperatur: <span id="tempv">mittel</span></label>
+  <input id="temp" type="range" min="0" max="2" value="1">
+  <div id="c0"><label class="chk"><input id="trace" type="checkbox">Ein Zuckermolekül verfolgen</label></div>
+  <div id="c1" hidden>
+    <label for="conc">Zuckermoleküle innen: <span id="concv">viele</span></label>
+    <input id="conc" type="range" min="0" max="3" value="3">
+  </div>
+  <div id="c2" hidden><div class="ctl"><button id="add" style="flex:1">Zucker zugeben</button><button id="stir" style="flex:1">Umrühren</button></div></div>
+  <table id="stats"></table>
+</aside>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),cv=$("cv"),g=cv.getContext("2d");
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let mode=2,running=false,time=0,prev=null,S;
+const speed=()=>[.4,.7,1.2][+$("temp").value];
+const NSH=5,RSH=22;   /* Glucose hat 5 OH-Gruppen: je ein Wassermolekül, vollständige Hülle = 5 */
+
+function P(x,y,v){const a=rnd(0,7);return{x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,v,a:rnd(0,7),hi:0,cool:0}}
+/* Zufallsbewegung in einem Rechteck */
+function move(p,dt,x0,y0,x1,y1){
+  const a=Math.atan2(p.vy,p.vx)+rnd(-1,1)*2.6*Math.sqrt(dt);
+  p.vx=Math.cos(a)*p.v;p.vy=Math.sin(a)*p.v;p.a+=rnd(-1,1)*6*dt*speed();
+  p.x+=p.vx*dt*speed();p.y+=p.vy*dt*speed();
+  if(p.x<x0){p.x=x0;p.vx=Math.abs(p.vx)}if(p.x>x1){p.x=x1;p.vx=-Math.abs(p.vx)}
+  if(p.y<y0){p.y=y0;p.vy=Math.abs(p.vy)}if(p.y>y1){p.y=y1;p.vy=-Math.abs(p.vy)}
+}
+const water=(x0,y0,x1,y1)=>P(rnd(x0,x1),rnd(y0,y1),105);
+function solute(x0,y0,x1,y1){
+  const p=P(rnd(x0,x1),rnd(y0,y1),85),b=rnd(0,7);
+  p.sh=Array(NSH).fill(null);p.ty=Array(NSH).fill(0);p.bl=Array(NSH).fill(false);
+  p.j=Array.from({length:NSH},()=>rnd(-.2,.2));p.rot=rnd(0,7);p.rv=rnd(-.7,.7);p.cry=false;p.fall=false;
+  p.parts=[[0,0,8.5],...[0,1,2].map(i=>[Math.cos(b+i*2.1)*6.5,Math.sin(b+i*2.1)*6.5,6.2])];
+  return p;
+}
+
+/* ---------- Hydrathülle ----------
+   Je OH-Gruppe ein Platz. Wasser ist ein Dipol und bindet je nach Stelle unterschiedlich:
+   Typ 0: Sauerstoff (δ−) zeigt zum OH-Wasserstoff des Zuckers, die Wasserstoffe zeigen weg.
+   Typ 1 und 2: ein Wasserstoff (δ+) zeigt zum Zucker-Sauerstoff, der Sauerstoff zeigt weg. */
+const slotAng=(s,k)=>s.rot+k*2*PI/NSH+s.j[k];
+function place(s){
+  s.sh.forEach((w,k)=>{
+    if(!w)return;const a=slotAng(s,k);
+    w.x=s.x+Math.cos(a)*RSH;w.y=s.y+Math.sin(a)*RSH;
+    w.a=(s.ty[k]===0?a:a+PI+(s.ty[k]===1?-.91:.91))+Math.sin(time*3+k*2+s.rot)*.1;
+  });
+}
+const newTy=()=>(Math.random()*3)|0;
+/* free: Liste der freien Wassermoleküle; gebundene stehen nur in den Plätzen der Zuckermoleküle.
+   Die Hülle bleibt vollständig: ein Wasser wird nur ausgetauscht, wenn sofort ein anderes nachrückt. */
+function bindStep(free,dt){
+  const rate=8,pu=.7*speed();
+  free.forEach(p=>{if(p.cool>0)p.cool-=dt});
+  S.s.forEach(s=>{
+    if(s.fall)return;
+    if(!s.cry)s.rot+=s.rv*dt*speed();
+    free.forEach(p=>{   /* freie Moleküle dringen nicht in das Zuckermolekül ein */
+      const dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
+      if(d<17&&d>0){const o=Math.atan2(dy,dx);p.x=s.x+Math.cos(o)*17;p.y=s.y+Math.sin(o)*17;p.vx=Math.cos(o)*p.v;p.vy=Math.sin(o)*p.v}
+    });
+    const near=()=>{let bi=-1,bd=30;free.forEach((p,i)=>{if(p.cool>0)return;const d=Math.hypot(p.x-s.x,p.y-s.y);if(d<bd){bd=d;bi=i}});return bi};
+    for(let k=0;k<NSH;k++){
+      if(s.bl[k])continue;
+      if(!s.sh[k]){
+        if(Math.random()<rate*dt){const bi=near();if(bi>=0){s.sh[k]=free.splice(bi,1)[0];s.ty[k]=newTy()}}
+      }else if(Math.random()<pu*dt){
+        const bi=near();
+        if(bi>=0){
+          const n=free.splice(bi,1)[0],w=s.sh[k],a=slotAng(s,k);
+          w.x=s.x+Math.cos(a)*(RSH+7);w.y=s.y+Math.sin(a)*(RSH+7);w.vx=Math.cos(a)*w.v;w.vy=Math.sin(a)*w.v;w.cool=1.5;
+          free.push(w);s.sh[k]=n;s.ty[k]=newTy();
+        }
+      }
+    }
+    place(s);
+  });
+}
+/* Startzustand: Hüllen sind vollständig */
+function preShell(free){
+  S.s.forEach(s=>{for(let k=0;k<NSH;k++)if(!s.bl[k]&&free.length){s.sh[k]=free.splice((Math.random()*free.length)|0,1)[0];s.ty[k]=newTy()}place(s)});
+}
+const releaseAll=(s,free)=>{s.sh.forEach((w,k)=>{if(w){w.cool=1;free.push(w);s.sh[k]=null}})};
+const boundN=()=>S.s.reduce((a,s)=>a+s.sh.filter(Boolean).length,0);
+
+/* ---------- gemeinsame Geometrie des Becherglases ---------- */
+/* rim, y0, y1: Mitte der Ellipsen von Rand, Wasserspiegel und Boden */
+const D={x0:180,x1:660,rim:138,y0:204,y1:692,ry:46,mid:448};
+function inCyl(p,x0,x1,yTop,yBot,ry,m){
+  const cx=(x0+x1)/2,u=Math.min(1,Math.abs(p.x-cx)/((x1-x0)/2)),e=ry*Math.sqrt(1-u*u);
+  const lo=yTop===null?-1e9:yTop-e+m,hi=yBot+e-m;
+  if(p.y<lo){p.y=lo;p.vy=Math.abs(p.vy)}if(p.y>hi){p.y=hi;p.vy=-Math.abs(p.vy)}
+}
+function fillWater(n){const l=[];for(let i=0;i<n;i++){const w=water(D.x0+8,D.y0-30,D.x1-8,D.y1+30);inCyl(w,D.x0,D.x1,D.y0,D.y1,D.ry,7);l.push(w)}return l}
+function stepWater(dt,drift){
+  S.w.forEach(p=>{move(p,dt,D.x0+8,D.y0-D.ry,D.x1-8,D.y1+D.ry);if(drift)drift(p);p.x=Math.max(D.x0+8,Math.min(D.x1-8,p.x));inCyl(p,D.x0,D.x1,D.y0,D.y1,D.ry,7)});
+}
+function stepSugar(p,dt,drift){
+  move(p,dt,D.x0+31,D.y0-D.ry,D.x1-31,D.y1+D.ry);if(drift)drift(p);p.x=Math.max(D.x0+31,Math.min(D.x1-31,p.x));inCyl(p,D.x0,D.x1,D.y0,D.y1,D.ry,30);
+}
+
+/* ---------- Zucker lösen ---------- */
+const CX=420,CY=448;
+function initL(){
+  S={w:fillWater(300),s:[],fall:false,stir:0,ph:0};
+}
+function addCrystal(){
+  if(S.fall)return;
+  for(let j=0;j<4;j++)for(let i=0;i<5;i++){
+    const p=solute(0,0,0,0);p.cry=true;p.fall=true;p.rv=0;p.rot=.3;p.j.fill(0);
+    p.bx=CX+(i-2)*30;p.by=700-j*30;p.x=p.bx;p.y=p.by-620;S.s.push(p);
+  }
+  S.fall={dy:-620};
+}
+function blockSlots(){
+  const cr=S.s.filter(c=>c.cry&&!c.fall);
+  cr.forEach(s=>{
+    for(let k=0;k<NSH;k++){
+      const a=slotAng(s,k),px=s.x+Math.cos(a)*RSH,py=s.y+Math.sin(a)*RSH;
+      s.bl[k]=cr.some(c=>c!==s&&Math.hypot(c.x-px,c.y-py)<22);
+      if(s.bl[k]&&s.sh[k]){s.sh[k].cool=1;S.w.push(s.sh[k]);s.sh[k]=null}
+    }
+  });
+}
+function stepL(dt){
+  const w=S.stir>0?Math.min(1,S.stir/2):0,Om=.45;
+  if(S.stir>0){S.stir-=dt;S.ph+=dt*5}
+  const drift=w?p=>{const dx=p.x-CX,dy=p.y-CY;p.x+=-dy*Om*w*dt;p.y+=dx*Om*w*dt}:null;
+  if(S.fall){
+    S.fall.dy=Math.min(0,S.fall.dy+420*dt);S.s.forEach(p=>{if(p.fall)p.y=p.by+S.fall.dy});
+    if(S.fall.dy>=0){S.s.forEach(p=>{p.fall=false;p.y=p.by});S.fall=false}
+  }
+  stepWater(dt,drift);
+  S.s.forEach(p=>{if(!p.cry&&!p.fall)stepSugar(p,dt,drift)});
+  if(!S.fall){
+    blockSlots();
+    /* gelöste Zuckermoleküle dringen nicht in den Kristall ein */
+    S.s.forEach(p=>{if(p.cry||p.fall)return;S.s.forEach(c=>{if(!c.cry)return;const dx=p.x-c.x,dy=p.y-c.y,d=Math.hypot(dx,dy);if(d<28&&d>0){p.x=c.x+dx/d*28;p.y=c.y+dy/d*28}})});
+  }
+  bindStep(S.w,dt);
+  if(!S.fall){
+    /* ein Molekül löst sich aus dem Kristall, wenn viele seiner freien Plätze mit Wasser besetzt sind */
+    S.s.forEach(s=>{
+      if(!s.cry)return;
+      let f=0;for(let k=0;k<NSH;k++)if(!s.bl[k]&&s.sh[k])f++;
+      if(f>0&&Math.random()<.028*f*(w?3:1)*speed()/.7*dt){
+        s.cry=false;s.bl.fill(false);s.rv=rnd(-.7,.7);
+        const o=Math.atan2(s.y-690,s.x-CX)+rnd(-.5,.5);s.vx=Math.cos(o)*s.v;s.vy=Math.sin(o)*s.v;
+      }
+    });
+  }
+}
+
+/* ---------- Diffusion ---------- */
+function initD(){
+  S={w:fillWater(300),s:[],up:[],down:[],trail:[]};
+  for(let i=0;i<20;i++){const q=solute(D.x0+32,D.mid+30,D.x1-32,D.y1+20);inCyl(q,D.x0,D.x1,D.y0,D.y1,D.ry,30);S.s.push(q)}
+  preShell(S.w);
+}
+function stepD(dt){
+  stepWater(dt);
+  S.s.forEach((p,i)=>{
+    const was=p.y<D.mid;stepSugar(p,dt);
+    if(was!==(p.y<D.mid))(was?S.down:S.up).push(time);
+    if(i===0&&$("trace").checked){S.trail.push([p.x,p.y]);if(S.trail.length>2400)S.trail.shift()}
+  });
+  bindStep(S.w,dt);
+  S.up=S.up.filter(t=>time-t<10);S.down=S.down.filter(t=>time-t<10);
+}
+
+/* ---------- Osmose ---------- */
+/* aussen: Becherglas (gleiche Proportionen wie bei der Diffusion), innen: Membranbeutel (Zylinder) mit Stopfen an der Wasseroberfläche und Steigrohr */
+const O={ox0:180,ox1:660,oy0:300,oy1:788,ry:46,
+  ix0:262,ix1:578,iy1:660,   /* Beutel: Zylinder, Boden-Ellipse bei iy1 */
+  cxb:420,rxb:158,ryb:30,st:22,   /* Beutel-Ellipse, Dicke des Stopfens */
+  tx0:398,tx1:442,tb:377,base:300,unit:4.3,
+  cap:250,    /* höchster Anstieg in Pixeln */
+  full:270,   /* Wassermoleküle (frei und gebunden), die ohne Zucker im Beutel Platz hätten */
+  verdr:2,    /* Wassermoleküle, deren Platz ein Zuckermolekül zusätzlich einnimmt */
+  q:.07,      /* Durchtrittswahrscheinlichkeit beim Auftreffen auf die Membran */
+  k:1/60};    /* Wirkung des Drucks der Wassersäule */
+const NS=[0,6,12,20];
+const yT=()=>O.oy0+O.st;   /* Unterseite des Stopfens */
+const eb=x=>{const u=Math.min(1,Math.abs(x-O.cxb)/O.rxb);return O.ryb*Math.sqrt(1-u*u)};
+const bagWater=()=>O.full-O.verdr*S.s.length;
+const bagArea=()=>(O.ix1-O.ix0)*(O.iy1-yT())+PI*O.rxb*O.ryb;
+/* Stopfen (Scheibe an der Wasseroberfläche), Beutel und das Rohr darüber sind für aussen gesperrt */
+const inStop=(x,y,m)=>x>O.ix0-m&&x<O.ix1+m&&y>O.oy0-eb(x)-m&&y<yT()+eb(x)+m;
+const inTube=(x,y,m)=>x>O.tx0-m&&x<O.tx1+m&&y<yT()+eb(x)+m;
+const inBag=(x,y,m)=>x>O.ix0-m&&x<O.ix1+m&&y>=yT()+eb(x)-m&&y<O.iy1+eb(x)+m;
+const blocked=(x,y,m)=>inBag(x,y,m)||inStop(x,y,m)||inTube(x,y,m);
+function inWater(){const p=water(O.ox0+8,O.oy0-O.ry,O.ox1-8,O.oy1+O.ry);inCyl(p,O.ox0,O.ox1,O.oy0,O.oy1,O.ry,6);return p}
+function outerWater(){let p;do{p=inWater()}while(blocked(p.x,p.y,8));return p}
+const bagSpot=()=>{const p=water(O.ix0+8,yT()+O.ryb,O.ix1-8,O.iy1-8);return p};
+function sugarClamp(p){
+  p.x=Math.max(O.ix0+31,Math.min(O.ix1-31,p.x));
+  const lo=yT()+eb(p.x)+16,hi=O.iy1+eb(p.x)-30;
+  if(p.y<lo){p.y=lo;p.vy=Math.abs(p.vy)}if(p.y>hi){p.y=hi;p.vy=-Math.abs(p.vy)}
+}
+function initO(){
+  S={out:[],inn:[],tube:[],s:[],hs:0,logIn:[],logOut:[]};
+  /* gleiche Teilchendichte aussen wie im Beutel ohne Zucker */
+  let hit=0;const N=10000;
+  for(let i=0;i<N;i++){
+    const x=rnd(O.ox0,O.ox1),y=rnd(O.oy0-O.ry,O.oy1+O.ry),u=Math.abs(x-(O.ox0+O.ox1)/2)/((O.ox1-O.ox0)/2),e=O.ry*Math.sqrt(1-u*u);
+    if(y>=O.oy0-e+6&&y<=O.oy1+e-6&&!blocked(x,y,0))hit++;
+  }
+  S.areaOut=(O.ox1-O.ox0)*(O.oy1-O.oy0+2*O.ry)*hit/N;
+  const n=Math.round(O.full/bagArea()*S.areaOut);
+  for(let i=0;i<n;i++)S.out.push(outerWater());
+  for(let i=0;i<NS[+$("conc").value];i++){const q=solute(O.ix0+32,yT()+60,O.ix1-32,O.iy1-32);sugarClamp(q);S.s.push(q)}
+  while(S.inn.length<bagWater())S.inn.push(bagSpot());
+  preShell(S.inn);
+}
+function setSolutes(){
+  const n=NS[+$("conc").value];
+  while(S.s.length>n)releaseAll(S.s.pop(),S.inn);
+  while(S.s.length<n){const q=solute(O.ix0+32,yT()+60,O.ix1-32,O.iy1-32);sugarClamp(q);S.s.push(q)}
+  /* Wasser im Beutel an den freien Platz anpassen, Säule unverändert */
+  const b=boundN();
+  while(S.inn.length>0&&S.inn.length+b>bagWater())S.inn.pop(),S.out.push(outerWater());
+  while(S.inn.length+b<bagWater()&&S.out.length)S.out.pop(),S.inn.push(bagSpot());
+}
+/* entnimmt das Wassermolekül nahe der Rohrmündung, damit nichts quer durch den Beutel springt */
+function nearTube(){
+  let b=0,bd=1e9;S.inn.forEach((p,i)=>{const d=Math.hypot(p.x-O.cxb,p.y-(O.tb-10));if(d<bd){bd=d;b=i}});
+  const p=S.inn.splice(b,1)[0];p.hi=0;return p;
+}
+function stepO(dt){
+  const M=7,toOut=[],toIn=[];
+  /* von aussen: trifft ein Molekül die Membran, kommt es mit Wahrscheinlichkeit q durch */
+  S.out.forEach(p=>{
+    const px=p.x,py=p.y;move(p,dt,O.ox0+8,O.oy0-O.ry,O.ox1-8,O.oy1+O.ry);inCyl(p,O.ox0,O.ox1,O.oy0,O.oy1,O.ry,6);
+    if(!blocked(p.x,p.y,M))return;
+    const bottom=py>=O.iy1+eb(px)+M,side=!bottom&&py>=yT()+eb(px)&&(px<=O.ix0-M||px>=O.ix1+M);
+    if((bottom||side)&&Math.random()<O.q){
+      if(bottom){p.x=Math.max(O.ix0+M,Math.min(O.ix1-M,p.x));p.y=O.iy1+eb(p.x)-M}
+      else{p.x=px<O.ix0?O.ix0+M:O.ix1-M;p.y=Math.max(p.y,yT()+eb(p.x)+M)}
+      p.hi=.6;toIn.push(p);
+    }else{p.x=px;p.y=py;p.vx*=-1;p.vy*=-1}
+  });
+  /* von innen: nur freies Wasser, dieselbe Wahrscheinlichkeit, erhöht durch den Druck der Säule */
+  const qOut=O.q*(1+O.k*S.tube.length);
+  S.inn.forEach(p=>{
+    move(p,dt,O.ix0-20,yT()-O.ryb,O.ix1+20,O.iy1+O.ryb+20);
+    const lo=yT()-eb(p.x)+M;if(p.y<lo){p.y=lo;p.vy=Math.abs(p.vy)}
+    const side=p.x<O.ix0+M?-1:p.x>O.ix1-M?1:0,bottom=p.y>O.iy1+eb(p.x)-M;
+    if(!side&&!bottom)return;
+    if(Math.random()<qOut){
+      if(bottom){p.y=O.iy1+eb(p.x)+M+1}else p.x=side<0?O.ix0-M-1:O.ix1+M+1;
+      p.hi=.6;toOut.push(p);
+    }else{
+      if(side){p.x=side<0?O.ix0+M:O.ix1-M;p.vx*=-1}
+      if(bottom){p.y=O.iy1+eb(p.x)-M;p.vy*=-1}
+    }
+  });
+  toOut.forEach(p=>{S.inn.splice(S.inn.indexOf(p),1);S.out.push(p);S.logOut.push(time)});
+  toIn.forEach(p=>{S.out.splice(S.out.indexOf(p),1);S.inn.push(p);S.logIn.push(time)});
+  S.s.forEach(p=>{move(p,dt,O.ix0+31,yT(),O.ix1-31,O.iy1+O.ryb);sugarClamp(p)});
+  bindStep(S.inn,dt);
+  /* was im Beutel keinen Platz hat (frei und gebunden zusammen), steht im Steigrohr */
+  S.hs+=(S.tube.length-S.hs)*Math.min(1,dt/2);
+  const b=boundN(),cap=bagWater();
+  while(S.inn.length>0&&S.inn.length+b>cap){const p=nearTube();p.x=Math.max(O.tx0+10,Math.min(O.tx1-10,p.x));p.y=O.base-8;S.tube.push(p)}
+  while(S.inn.length+b<cap&&S.tube.length){const p=S.tube.pop();p.hi=0;p.x=rnd(O.tx0+10,O.tx1-10);p.y=O.tb-8;S.inn.push(p)}
+  const top=O.base-Math.min(O.cap,S.hs*O.unit);
+  S.tube.forEach(p=>move(p,dt,O.tx0+10,top+8,O.tx1-10,O.base-6));
+  [S.out,S.inn].forEach(l=>l.forEach(p=>p.hi=Math.max(0,p.hi-dt)));
+  S.logIn=S.logIn.filter(t=>time-t<10);S.logOut=S.logOut.filter(t=>time-t<10);
+}
+/* Steigrohr als Glaszylinder: Rückseite, Flüssigkeit, danach Vorderseite */
+function tubeBack(top){
+  const x0=O.tx0,x1=O.tx1,cx=(x0+x1)/2,rx=(x1-x0)/2,bot=O.tb,ry=7;
+  const gr=g.createLinearGradient(x0,0,x1,0);
+  [[0,"rgba(150,180,200,.45)"],[.3,"rgba(235,244,248,.25)"],[.7,"rgba(225,238,244,.3)"],[1,"rgba(130,165,188,.5)"]].forEach(q=>gr.addColorStop(...q));
+  g.fillStyle=gr;g.fillRect(x0,40,x1-x0,bot-40);
+  g.strokeStyle="rgba(65,100,155,.55)";g.lineWidth=2;arc(cx,40,rx,ry,PI,2*PI);arc(cx,bot,rx,ry,PI,2*PI);
+  const w=g.createLinearGradient(x0,0,x1,0);w.addColorStop(0,"#b5d8e4");w.addColorStop(.35,"#e6f4f8");w.addColorStop(1,"#aacfdd");
+  g.fillStyle=w;g.beginPath();g.moveTo(x0+2,top);g.lineTo(x0+2,bot);g.ellipse(cx,bot,rx-2,ry-1,0,PI,0,true);g.lineTo(x1-2,top);g.ellipse(cx,top,rx-2,ry-1,0,0,PI,true);g.fill();
+  g.fillStyle="#cbe6ef";g.beginPath();g.ellipse(cx,top,rx-2,ry-1,0,0,7);g.fill();
+  g.strokeStyle="#3f7f9c";g.lineWidth=2;arc(cx,top,rx-2,ry-1,0,2*PI);
+}
+function tubeFront(){
+  const x0=O.tx0,x1=O.tx1,cx=(x0+x1)/2,rx=(x1-x0)/2,bot=O.tb,ry=7;
+  g.fillStyle="rgba(255,255,255,.45)";g.fillRect(x0+6,46,6,bot-48);g.fillStyle="rgba(255,255,255,.3)";g.fillRect(x1-9,46,3,bot-48);
+  g.strokeStyle="#41649b";g.lineWidth=3;g.beginPath();g.moveTo(x0,40);g.lineTo(x0,bot);g.moveTo(x1,40);g.lineTo(x1,bot);g.stroke();
+  g.lineWidth=4;arc(cx,40,rx,ry,0,2*PI);g.lineWidth=2.5;arc(cx,bot,rx,ry,0,PI);arc(cx,O.oy0,rx,ry,0,PI);
+}
+
+/* ---------- Zeichnen ---------- */
+/* Wassermolekül als Kalottenmodell: Sauerstoff rot, zwei Wasserstoffe weiss, Winkel 104.5° */
+function wat(p){
+  const R=6.4,r=3.7,d=6.6,a=p.a,x=p.x,y=p.y;
+  g.beginPath();g.arc(x,y,R,0,7);g.fillStyle="#d92b2b";g.fill();g.lineWidth=1;g.strokeStyle="rgba(110,15,15,.55)";g.stroke();
+  g.beginPath();g.arc(x-2,y-2,2,0,7);g.fillStyle="rgba(255,255,255,.35)";g.fill();
+  [.91,-.91].forEach(o=>{
+    const hx=x+Math.cos(a+o)*d,hy=y+Math.sin(a+o)*d;
+    g.beginPath();g.arc(hx,hy,r,0,7);g.fillStyle="#f6f6f6";g.fill();g.lineWidth=1;g.strokeStyle="rgba(90,90,90,.5)";g.stroke();
+  });
+  if(p.hi>0){g.beginPath();g.arc(x,y,13,0,7);g.strokeStyle="#f0a500";g.lineWidth=3;g.stroke()}
+}
+/* Zuckermolekül: hellgrüne Kugelgruppe */
+function sugar(s){
+  g.lineJoin="round";
+  s.parts.forEach(q=>{g.beginPath();g.arc(s.x+q[0],s.y+q[1],q[2],0,7);g.lineWidth=3;g.strokeStyle="#76b457";g.stroke()});
+  s.parts.forEach(q=>{g.beginPath();g.arc(s.x+q[0],s.y+q[1],q[2],0,7);g.fillStyle="#a9dc8a";g.fill()});
+  s.parts.forEach(q=>{g.beginPath();g.arc(s.x+q[0]-q[2]*.3,s.y+q[1]-q[2]*.3,q[2]*.38,0,7);g.fillStyle="rgba(255,255,255,.4)";g.fill()});
+}
+function halo(s){const gr=g.createRadialGradient(s.x,s.y,10,s.x,s.y,33);gr.addColorStop(0,"rgba(150,215,120,.34)");gr.addColorStop(.8,"rgba(150,215,120,.2)");gr.addColorStop(1,"rgba(150,215,120,0)");g.fillStyle=gr;g.beginPath();g.arc(s.x,s.y,33,0,7);g.fill()}
+const sugars=()=>{S.s.forEach(halo);S.s.forEach(sugar);S.s.forEach(s=>s.sh.forEach(w=>w&&wat(w)))};
+/* Stopfen als Scheibe an der Wasseroberfläche (3D) */
+function stopper(){
+  const cx=O.cxb,rx=O.rxb,ry=O.ryb,y=O.oy0,t=O.st;
+  const gr=g.createLinearGradient(O.ix0,0,O.ix1,0);[[0,"#7d5e3c"],[.28,"#b48a5c"],[.7,"#a67c50"],[1,"#70532f"]].forEach(q=>gr.addColorStop(...q));
+  g.fillStyle=gr;g.beginPath();g.moveTo(O.ix0,y);g.lineTo(O.ix0,y+t);g.ellipse(cx,y+t,rx,ry,0,PI,0,true);g.lineTo(O.ix1,y);g.ellipse(cx,y,rx,ry,0,0,PI,false);g.closePath();g.fill();
+  g.strokeStyle="#5b4026";g.lineWidth=2;g.beginPath();g.moveTo(O.ix0,y);g.lineTo(O.ix0,y+t);g.ellipse(cx,y+t,rx,ry,0,PI,0,true);g.lineTo(O.ix1,y);g.stroke();
+  const tg=g.createRadialGradient(cx-40,y-8,10,cx,y,rx);tg.addColorStop(0,"#d9b283");tg.addColorStop(1,"#bb915f");
+  g.fillStyle=tg;g.beginPath();g.ellipse(cx,y,rx,ry,0,0,7);g.fill();g.strokeStyle="#5b4026";g.lineWidth=2;g.stroke();
+  g.fillStyle="#6b4c2e";g.beginPath();g.ellipse(cx,y,(O.tx1-O.tx0)/2,7,0,0,7);g.fill();
+}
+/* Beutelwand (Membran) als Zylinder: Seiten und Boden gestrichelt */
+function bagWalls(front){
+  g.strokeStyle="#6f6a6c";g.setLineDash([14,9]);
+  if(!front){
+    g.lineWidth=5;g.beginPath();g.moveTo(O.ix0,O.oy0+O.st);g.lineTo(O.ix0,O.iy1);g.moveTo(O.ix1,O.oy0+O.st);g.lineTo(O.ix1,O.iy1);g.stroke();
+    g.lineWidth=3;g.globalAlpha=.55;g.beginPath();g.ellipse(O.cxb,O.iy1,O.rxb,O.ryb,0,PI,2*PI);g.stroke();g.globalAlpha=1;
+  }else{g.lineWidth=5;g.beginPath();g.ellipse(O.cxb,O.iy1,O.rxb,O.ryb,0,0,PI);g.stroke()}
+  g.setLineDash([]);
+}
+const arc=(cx,y,rx,ry,a,b)=>{g.beginPath();g.ellipse(cx,y,rx,ry,0,a,b);g.stroke()};
+const PI=Math.PI;
+function lip(cx,rim,rx,ry,a,b){
+  g.strokeStyle="#4d5578";g.lineWidth=15;arc(cx,rim,rx+16,ry+5,a,b);
+  g.strokeStyle="#dfe6f1";g.lineWidth=10;arc(cx,rim,rx+16,ry+5,a,b);
+  g.strokeStyle="#fff";g.lineWidth=3;arc(cx,rim-2,rx+16,ry+5,a,b);
+}
+/* Flüssigkeit und hintere Glaswand: vor den Teilchen zeichnen */
+function beakerBack(x0,x1,rim,level,bot,ry){
+  const cx=(x0+x1)/2,rx=(x1-x0)/2;
+  const sh=g.createRadialGradient(cx,bot+ry,10,cx,bot+ry,rx*1.2);sh.addColorStop(0,"rgba(40,60,80,.16)");sh.addColorStop(1,"rgba(40,60,80,0)");
+  g.fillStyle=sh;g.beginPath();g.ellipse(cx+8,bot+14,rx*1.12,ry,0,0,7);g.fill();
+  const gr=g.createLinearGradient(x0,0,x1,0);
+  [[0,"#b9cfd2"],[.12,"#dcebed"],[.45,"#e9f4f5"],[.82,"#d6e8ea"],[1,"#aec6ca"]].forEach(q=>gr.addColorStop(...q));
+  g.fillStyle=gr;g.beginPath();g.moveTo(x0,level);g.lineTo(x0,bot);g.ellipse(cx,bot,rx,ry,0,PI,0,true);g.lineTo(x1,level);g.ellipse(cx,level,rx,ry,0,0,PI,true);g.fill();
+  g.fillStyle="rgba(180,200,215,.14)";g.fillRect(x0,rim+20,x1-x0,level-rim-20);
+  g.fillStyle="rgba(120,185,205,.22)";g.beginPath();g.ellipse(cx,level,rx,ry,0,0,7);g.fill();
+  g.strokeStyle="rgba(70,90,125,.45)";g.lineWidth=2;
+  arc(cx,bot,rx-3,ry-2,PI,2*PI);arc(cx,bot-13,rx-6,ry-5,PI,2*PI);lip(cx,rim,rx,ry,PI,2*PI);
+  g.strokeStyle="rgba(50,100,125,.6)";arc(cx,level,rx-1,ry-1,PI,2*PI);
+}
+/* Vorderseite des Glases mit Glanzlichtern: nach den Teilchen zeichnen */
+function beakerFront(x0,x1,rim,level,bot,ry){
+  const cx=(x0+x1)/2,rx=(x1-x0)/2;
+  const shine=(x,w,al)=>{const gr=g.createLinearGradient(x,0,x+w,0);gr.addColorStop(0,"rgba(255,255,255,0)");gr.addColorStop(.5,`rgba(255,255,255,${al})`);gr.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=gr;g.fillRect(x,rim+ry+4,w,bot-rim-24)};
+  shine(x0+14,44,.55);shine(x0+62,14,.3);shine(x1-48,28,.4);
+  /* Wasserspiegel */
+  g.strokeStyle="#3f7f9c";g.lineWidth=3;arc(cx,level,rx-1,ry-1,0,PI);
+  g.strokeStyle="#4d5578";g.lineWidth=3;
+  g.beginPath();g.moveTo(x0-16,rim);g.quadraticCurveTo(x0,rim+8,x0,rim+34);g.lineTo(x0,bot);g.ellipse(cx,bot,rx,ry,0,PI,0,true);
+  g.lineTo(x1,rim+34);g.quadraticCurveTo(x1,rim+8,x1+16,rim);g.stroke();
+  g.strokeStyle="rgba(77,85,120,.55)";g.lineWidth=1.5;arc(cx,bot-13,rx-6,ry-5,0,PI);
+  /* überhängender Wulstrand: vordere Hälfte */
+  lip(cx,rim,rx,ry,0,PI);
+}
+function text(t,x,y,align="left",col="#4a5563"){g.fillStyle=col;g.font="22px system-ui";g.textAlign=align;g.lineJoin="round";g.lineWidth=6;g.strokeStyle="rgba(255,255,255,.9)";g.strokeText(t,x,y);g.fillText(t,x,y)}
+
+function drawRod(){
+  if(!(S.stir>0))return;
+  const a=Math.min(1,S.stir),x=CX+130*Math.cos(S.ph),xt=CX+40*Math.cos(S.ph);
+  g.globalAlpha=a;g.lineCap="round";
+  g.strokeStyle="#5f7a8a";g.lineWidth=12;g.beginPath();g.moveTo(xt,60);g.lineTo(x,650);g.stroke();
+  g.strokeStyle="rgba(220,238,245,.95)";g.lineWidth=8;g.beginPath();g.moveTo(xt,60);g.lineTo(x,650);g.stroke();
+  g.lineCap="butt";g.globalAlpha=1;
+}
+function legend(){
+  wat({x:30,y:30,a:.5,hi:0});text("Wassermolekül",48,37);
+  sugar({x:34,y:68,parts:[[0,0,8.5],[6.5,0,6.2],[-3.2,5.6,6.2],[-3.2,-5.6,6.2]]});text("Zuckermolekül mit Hydrathülle",60,76);
+  if(mode===1){g.strokeStyle="#6f6a6c";g.lineWidth=4;g.setLineDash([8,6]);g.beginPath();g.moveTo(16,106);g.lineTo(52,106);g.stroke();g.setLineDash([]);text("selektiv permeable Membran",60,114)}
+}
+function draw(){
+  g.clearRect(0,0,800,cv.height);
+  if(mode!==1){
+    beakerBack(D.x0,D.x1,D.rim,D.y0,D.y1,D.ry);
+    if(mode===0){g.setLineDash([8,8]);g.strokeStyle="#7d8796";g.lineWidth=2;g.beginPath();g.moveTo(D.x0,D.mid);g.lineTo(D.x1,D.mid);g.stroke();g.setLineDash([])}
+    S.w.forEach(wat);
+    if(mode===0&&$("trace").checked&&S.trail.length>1){
+      /* ältere Abschnitte blasser */
+      const n=S.trail.length;g.strokeStyle="#e69500";g.lineWidth=3;g.lineJoin="round";
+      for(let i=0;i<n-1;i+=100){g.globalAlpha=.3+.7*Math.min(1,(i+100)/n);g.beginPath();S.trail.slice(i,i+101).forEach((q,j)=>j?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.stroke()}
+      g.globalAlpha=1;
+    }
+    sugars();
+    if(mode===0&&$("trace").checked){const p=S.s[0];g.beginPath();g.arc(p.x,p.y,38,0,7);g.strokeStyle="#f0a500";g.lineWidth=4;g.stroke()}
+    drawRod();
+    beakerFront(D.x0,D.x1,D.rim,D.y0,D.y1,D.ry);
+    if(mode===0){text("oben",D.x0-22,(D.y0+D.mid)/2,"right");text("unten",D.x0-22,(D.mid+D.y1)/2,"right")}
+  }else{
+    const top=O.base-Math.min(O.cap,S.hs*O.unit),ys=O.oy0+O.st+O.ryb-1;
+    beakerBack(O.ox0,O.ox1,O.oy0-66,O.oy0,O.oy1,O.ry);
+    bagWalls(false);
+    [...S.out,...S.inn].forEach(wat);
+    sugars();
+    bagWalls(true);
+    stopper();
+    /* Steigrohr: nur über dem Stopfenloch und unterhalb des Stopfens sichtbar */
+    g.save();g.beginPath();g.rect(0,0,800,O.oy0+7);g.clip();
+    tubeBack(Math.min(top,O.oy0));S.tube.forEach(wat);tubeFront();
+    g.restore();
+    /* unterer Rohrteil im Beutel: durchsichtig, die Moleküle dahinter bleiben sichtbar */
+    g.save();g.beginPath();g.rect(0,ys,800,O.tb+20-ys);g.clip();
+    g.globalAlpha=.22;tubeBack(Math.min(top,O.oy0));g.globalAlpha=1;tubeFront();
+    g.restore();
+    g.setLineDash([6,6]);g.strokeStyle="#8a94a3";g.lineWidth=2;g.beginPath();g.moveTo(O.tx0-60,O.base);g.lineTo(O.tx1+60,O.base);g.stroke();g.setLineDash([]);
+    text("Start",O.tx1+68,O.base+7);
+    if(S.hs>.5){g.strokeStyle="#d98e00";g.lineWidth=4;g.beginPath();g.moveTo(O.tx0-28,O.base);g.lineTo(O.tx0-28,top);g.moveTo(O.tx0-38,top);g.lineTo(O.tx0-5,top);g.stroke();text("Anstieg",O.tx0-44,(O.base+top)/2+7,"right")}
+    text("Steigrohr",O.tx1+18,60);
+    beakerFront(O.ox0,O.ox1,O.oy0-66,O.oy0,O.oy1,O.ry);
+  }
+  legend();
+}
+
+/* ---------- Anzeige und Bedienung ---------- */
+const INFO={
+ 2:["Zucker lösen","Ein Zuckerwürfel sinkt zu Boden. Wasser ist ein Dipol: Es lagert sich mit seinem Sauerstoff oder einem Wasserstoff an die OH-Gruppen der Zuckermoleküle an. Hat ein Molekül an der Oberfläche genug Wasser gebunden, löst es sich samt Hydrathülle. Umrühren beschleunigt das Verteilen."],
+ 0:["Diffusion","Alle Teilchen bewegen sich ungerichtet. Zu Beginn liegt der Zucker nur unten. Jedes Zuckermolekül trägt seine Hydrathülle mit sich; einzelne Wassermoleküle werden darin laufend ausgetauscht."],
+ 1:["Osmose","Wasser in der Hydrathülle ist gebunden und kann die Membran nicht passieren. Innen hat es darum weniger freie Wassermoleküle als aussen. Trifft ein freies Wassermolekül die Membran, kommt es manchmal durch. Orange: gerade durchgetreten."]
+};
+function stats(){
+  const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`,head=t=>`<tr><th colspan="2">${t}</th></tr>`;
+  let h;
+  if(mode===0){
+    const o=S.s.filter(p=>p.y<D.mid).length,fo=S.w.filter(p=>p.y<D.mid).length;
+    h=head("Zuckermoleküle")+row("oben",o)+row("unten",S.s.length-o)+head("Freie Wassermoleküle")+row("oben",fo)+row("unten",S.w.length-fo)+head("Wechsel in den letzten 10 s")+row("Zucker nach oben",S.up.length)+row("Zucker nach unten",S.down.length);
+  }else if(mode===2){
+    const cr=S.s.filter(p=>p.cry).length,lo=S.s.filter(p=>!p.cry),full=lo.filter(p=>p.sh.every(Boolean)).length;
+    h=head("Zuckermoleküle")+row("im Kristall",cr)+row("gelöst",lo.length)+row("gelöst, Hülle vollständig",full)+head("Wasser")+row("freie Moleküle",S.w.length)+row("gebundene Moleküle",boundN());
+  }else{
+    const pct=S.out.length?Math.round(S.inn.length/bagArea()/(S.out.length/S.areaOut)*100):100;
+    h=head("Freies Wasser (aussen = 100 %)")+row("innen",pct+" %")+head("Wasser durch die Membran in den letzten 10 s")+row("nach innen",S.logIn.length)+row("nach aussen",S.logOut.length)+row("netto nach innen",S.logIn.length-S.logOut.length)+head("Steigrohr")+row("Wassermoleküle im Rohr",S.tube.length);
+  }
+  $("stats").innerHTML=h;
+}
+function reset(){running=false;time=0;(mode===1?initO:mode===0?initD:initL)();$("go").textContent="Start";draw();stats()}
+function setMode(m){
+  mode=m;cv.height=m===1?860:760;
+  [["t2",2],["t0",0],["t1",1]].forEach(([id,k])=>$(id).className=m===k?"on":"");
+  $("c0").hidden=m!==0;$("c1").hidden=m!==1;$("c2").hidden=m!==2;
+  $("title").textContent=INFO[m][0];$("desc").textContent=INFO[m][1];reset()
+}
+$("t0").onclick=()=>setMode(0);$("t1").onclick=()=>setMode(1);$("t2").onclick=()=>setMode(2);
+$("go").onclick=()=>{running=!running;$("go").textContent=running?"Pause":"Weiter"};
+$("add").onclick=()=>{addCrystal();draw();if(!running)$("go").click()};
+$("stir").onclick=()=>{S.stir=8;if(!running)$("go").click()};
+$("reset").onclick=reset;
+$("temp").oninput=()=>$("tempv").textContent=["tief","mittel","hoch"][$("temp").value];
+$("conc").oninput=()=>{$("concv").textContent=["keine","wenige","einige","viele"][$("conc").value];setSolutes();draw()};
+$("trace").onchange=()=>{S.trail=[];draw()};
+document.addEventListener("keydown",e=>{if(e.code==="Space"&&e.target.tagName!=="INPUT"){e.preventDefault();if(!e.repeat)$("go").click()}});
+document.addEventListener("keyup",e=>{if(e.code==="Space"&&e.target.tagName!=="INPUT")e.preventDefault()});
+let n=0;
+function frame(ts){
+  const dt=prev===null?0:Math.min(.05,(ts-prev)/1000);prev=ts;
+  if(running){time+=dt;(mode===1?stepO:mode===0?stepD:stepL)(dt);draw();if(++n%10===0)stats()}
+  requestAnimationFrame(frame);
+}
+setMode(2);requestAnimationFrame(frame);
+</script>
+</body>
+</html>
